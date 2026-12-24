@@ -3,7 +3,7 @@
 // The film decides nearly everything by thresholds (a stone is wet where the water level lies above its top). Cycles averages the result over hundreds of samples per pixel. Here the textures are
 // averaged first (mip levels), so every threshold gets wider by what the averaging has thrown away: keep() tells which share of the variance of a noise is left in a pixel of a given size, cov() is the
 // smoothstep averaged over the rest. The same rule turns slopes that are too small to be seen into roughness.
-override REF: f32 = 0;                                                     // 1 = no prefiltering (test page: the average of many frames is what the normal version has to look like)
+const REF: f32 = 0;                                                        // 1 = no prefiltering (test page: the average of many frames is what the normal version has to look like)
 
 @group(2) @binding(0) var sharpRepeat: sampler;                            // repeat, 16 x anisotropic
 @group(2) @binding(1) var softRepeat: sampler;                             // repeat, 4 x anisotropic, for noise

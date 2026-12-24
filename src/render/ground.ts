@@ -58,7 +58,8 @@ export class Ground implements WorldPart {
   /** test: values for `override` numbers of the shaders, another text instead of GROUND_CODE, more shader text, ending of the fragment functions of the main view (test/road.ts) */
   constructor(private R: Renderer, private test: { constants?: Record<string, number>; text?: string; code?: string; entry?: string } = {}) {
     const { tex, smp, sto } = entry, F = 2; this.layout = layoutOf(R.gpu, 'ground', [{ ...smp(0), visibility: F }, { ...smp(1), visibility: F }, tex(2, 'float', '2d', F), tex(3, 'float', '2d', F), tex(4, 'float', '2d', F), tex(5, 'float', '2d-array', F), tex(6, 'float', '2d-array', F), tex(7, 'float', '2d-array', F), sto(8), sto(9), tex(10, 'float', '2d', F)]);
-    this.module = shader(R.gpu.device, SHARED_GROUND + '\n' + (test.text ?? GROUND_CODE) + (test.code ?? ''), 'ground');
+    const { REF, ...rest } = test.constants ?? {}; this.test = { ...test, constants: rest };          // REF is written into the text: with it as an `override` Firefox 162 refuses the road ("Pipeline constant error") and the world stays without ground
+    const text = SHARED_GROUND + '\n' + (test.text ?? GROUND_CODE) + (test.code ?? ''); this.module = shader(R.gpu.device, REF === undefined ? text : text.replace('const REF: f32 = 0;', `const REF: f32 = ${REF};`), 'ground');
   }
 
   async load(loader: Loader) {
