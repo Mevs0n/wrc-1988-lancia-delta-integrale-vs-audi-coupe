@@ -5,6 +5,7 @@ import { depthState, entry, layoutOf } from './layouts';
 import type { Renderer } from './renderer';
 import type { FrameInput, WorldPart, WorldView } from './parts';
 import { SHARED_GROUND } from './shared';
+import type { Roadside } from '../world/laid';
 import { Track } from '../world/track';
 import code from './wgsl/props.wgsl?raw';
 
@@ -104,6 +105,8 @@ export class Props implements WorldPart {
   private thrown = new Map<number, Thrown>(); private memory: Thrown[] = []; private clock = 0; private last = NaN; private lx = 0; private ly = 0; private fresh = true; private wound = false; private pose = new Float32Array(16);
   /** stretches of the road from which something has been thrown: their boxes do not hold any more */
   private loose = new Set<number>();
+  /** where things stand on this stage when it is not their place in the film (src/world/laid.ts): matrix of the standing thing, from its place in the film; null = not there at all */
+  private rest = new Map<number, number[] | null>(); private film: Piece[] = [];
   /** triangles in the last picture, for tests */
   triangles = 0;
 
@@ -127,10 +130,27 @@ export class Props implements WorldPart {
   /** Move something that was hit. solid = index in Track.solids. m = matrix (column-major, no scaling) from the space of the thing, origin at its foot and axes of the world while it stands, to the world; null puts it back.
       Tape and wires follow their posts and tear when these get too far apart. */
   setPiece(solid: number, m: ArrayLike<number> | null) {
-    const i = this.rows.get(solid); if (i === undefined) return; const p = this.pieces[i], f = this.poses, o = i * ROW;
-    if (m && !f[o + 3]) this.meta.nodes.forEach((n, k) => { if (p.x > n.lo[0] - 6 && p.x < n.lo[0] + n.size[0] + 6 && p.y > n.lo[1] - 6 && p.y < n.lo[1] + n.size[1] + 6) this.loose.add(k); });
-    f.set(m ? [p.x, p.y, p.z, 1, m[0], m[4], m[8], m[12] - p.x, m[1], m[5], m[9], m[13] - p.y, m[2], m[6], m[10], m[14] - p.z] : [p.x, p.y, p.z, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], o); this.from = Math.min(this.from, i); this.to = Math.max(this.to, i);
+    const i = this.rows.get(solid); if (i === undefined) return; const p = (this.film.length ? this.film : this.pieces)[i], f = this.poses, o = i * ROW, rest = this.rest.get(solid);
+    if (m && (rest || !f[o + 3])) this.meta.nodes.forEach((n, k) => { if (this.within(n, p)) this.loose.add(k); });
+    if (rest === null) { f.set([p.x, p.y, p.z, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -50], o); this.touch(i); return; }        // no size, under the ground
+    if (rest && m) { const a = m, b = rest; m = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(k => k % 4 === 3 ? 0 : a[k % 4] * b[k - k % 4] + a[4 + k % 4] * b[k - k % 4 + 1] + a[8 + k % 4] * b[k - k % 4 + 2]).concat(a[12], a[13], a[14], 1); } else if (rest) m = rest;
+    f.set(m ? [p.x, p.y, p.z, 1, m[0], m[4], m[8], m[12] - p.x, m[1], m[5], m[9], m[13] - p.y, m[2], m[6], m[10], m[14] - p.z] : [p.x, p.y, p.z, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], o); this.touch(i);
   }
+  private touch(i: number) { this.from = Math.min(this.from, i); this.to = Math.max(this.to, i);
+  }
+  /** Another stage: what is gone and what stands elsewhere. null = as in the film. */
+  dress(r: Roadside | null) {
+    if (!this.ready) return; if (!this.film.length) this.film = this.pieces.slice(); this.rest.clear(); this.film.forEach((p, i) => { this.pieces[i] = p; }); this.memory.length = 0;
+    for (const solid of r?.gone ?? []) if (this.rows.has(solid)) this.rest.set(solid, null);
+    for (const q of r?.moved ?? []) {
+      const i = this.rows.get(q.solid); if (i === undefined) continue; const p = this.film[i], c = Math.cos(q.turn), s = Math.sin(q.turn), turn = (v: number[]) => [v[0] * c + v[1] * s, v[1] * c - v[0] * s, v[2]];
+      this.rest.set(q.solid, [c, -s, 0, 0, s, c, 0, 0, 0, 0, 1, 0, q.x, q.y, q.z, 1]); this.pieces[i] = { ...p, x: q.x, y: q.y, z: q.z, top: turn(p.top), side: turn(p.side) };
+    }
+    for (const p of this.film) this.setPiece(p.solid, null); this.thrown.clear(); this.loose.clear(); this.always.clear(); for (const [solid, m] of this.rest) if (m) this.meta.nodes.forEach((n, k) => { if (this.within(n, this.film[this.rows.get(solid)!])) this.always.add(k); });
+  }
+  private within(n: PropsMeta['nodes'][number], p: Piece) { return p.x > n.lo[0] - 6 && p.x < n.lo[0] + n.size[0] + 6 && p.y > n.lo[1] - 6 && p.y < n.lo[1] + n.size[1] + 6; }
+  /** stretches with a board that stands at the other end of the stage: always drawn */
+  private always = new Set<number>();
   /** What stands there, or undefined when it is not one of the things that fall. */
   piece(solid: number): Piece | undefined { const i = this.rows.get(solid); return i === undefined ? undefined : this.pieces[i]; }
   /** Everything back in its place: a new run, or the beginning of the replay. The hits of the last run are kept until a new one happens. */
@@ -164,8 +184,8 @@ export class Props implements WorldPart {
   cull(_: GPUCommandEncoder, v: WorldView) {
     if (!this.ready) return; let L = this.lists.get(v); if (!L) this.lists.set(v, L = []); L.length = 0; const f = v.data.f, at = v.data.pos, cx = at[0], cy = at[1], cz = at[2], main = v.target === 'main', scale = f[91] || 1, m = this.meta, P = 92; let tris = 0;
     for (let node = 0; node < m.nodes.length; node++) {
-      const n = m.nodes[node], g = this.loose.has(node) ? 40 : 0, lx = n.lo[0] - cx - g, ly = n.lo[1] - cy - g, lz = n.lo[2] - cz - g * .2, hx = lx + n.size[0] + 2 * g, hy = ly + n.size[1] + 2 * g, hz = lz + n.size[2] + g * .4; let out = false; for (let q = P; q < P + 20; q += 4) if ((f[q] > 0 ? hx : lx) * f[q] + (f[q + 1] > 0 ? hy : ly) * f[q + 1] + (f[q + 2] > 0 ? hz : lz) * f[q + 2] + f[q + 3] < 0) { out = true; break; } if (out) continue;
-      const dist = len(lx > 0 ? lx : hx < 0 ? -hx : 0, ly > 0 ? ly : hy < 0 ? -hy : 0, lz > 0 ? lz : hz < 0 ? -hz : 0); if (dist > v.far) continue; const lod = !main || dist * scale > m.lodDistance ? 1 : 0;
+      const n = m.nodes[node], g = this.loose.has(node) ? 40 : 0, lx = n.lo[0] - cx - g, ly = n.lo[1] - cy - g, lz = n.lo[2] - cz - g * .2, hx = lx + n.size[0] + 2 * g, hy = ly + n.size[1] + 2 * g, hz = lz + n.size[2] + g * .4; let out = false; for (let q = P; q < P + 20; q += 4) if ((f[q] > 0 ? hx : lx) * f[q] + (f[q + 1] > 0 ? hy : ly) * f[q + 1] + (f[q + 2] > 0 ? hz : lz) * f[q + 2] + f[q + 3] < 0) { out = true; break; } const always = this.always.has(node); if (out && !always) continue;
+      const dist = len(lx > 0 ? lx : hx < 0 ? -hx : 0, ly > 0 ? ly : hy < 0 ? -hy : 0, lz > 0 ? lz : hz < 0 ? -hz : 0); if (dist > v.far && !always) continue; const lod = always ? 0 : !main || dist * scale > m.lodDistance ? 1 : 0;
       for (const draw of n.draws) { if (draw.lod !== lod || (draw.kind === 'wire' && (!main || dist > (m.wireDistance ?? 45)))) continue; L.push(draw); tris += draw.count / 3; }
     }
     if (main) this.triangles = tris;

@@ -1,7 +1,6 @@
 import { defineConfig, type Plugin } from 'vite';
 import fs from 'fs';
 import path from 'path';
-import { scores } from './tools/scores_server.ts';
 
 /** During development the data files change all the time: look at the disk for every request, answer 404 when they are missing and 304 when the browser has the same version already. */
 const assets = (): Plugin => ({
@@ -28,7 +27,7 @@ export class ErrorOverlay extends HTMLElement {}`;
 
 export default defineConfig({
   base: './',
-  plugins: [quiet(), assets(), scores()],
+  plugins: [quiet(), assets()],
   server: { port: 5199, strictPort: true, hmr: false, ws: false, watch: { ignored: ['**/public/assets/**', '**/shots/**', '**/pipeline/**', '**/ref/**', '**/docs/**'] } },
   build: { target: 'es2023', chunkSizeWarningLimit: 4000, assetsDir: 'code' },
 });

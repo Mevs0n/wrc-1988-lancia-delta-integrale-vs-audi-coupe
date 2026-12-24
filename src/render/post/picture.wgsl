@@ -56,7 +56,8 @@ fn develop(e: vec3f) -> vec3f {
 }
 fn noise(at: vec2u, i: u32) -> f32 { let t = F.tile[i / 2]; let o = select(t.xy, t.zw, (i & 1) == 1); return textureLoad(pattern, (at + o) & vec2u(511), 0).x; }
 fn grain(at: vec2u, l: f32) -> vec3f { let n = vec3f(noise(at, 0), noise(at, 1), noise(at, 2)); return (n * F.own.xyz + (n.x + n.y + n.z) * F.grain.y) * F.grain.x * (1 + .55 * saturate((-1.5 - l) / 4)); }     // thin parts of the negative are grainier
-fn finish(c: vec3f, at: vec2u) -> vec4f { let q = c + noise(at, 3) * F.grain.w; if (ENCODED) { return vec4f(q, 1); } let s = max(q, vec3f(0)); return vec4f(select(pow((s + .055) / 1.055, vec3f(2.4)), s / 12.92, s <= vec3f(.04045)), 1); }
+/** The print of the film never gets darker than about 23 of 255, which looks faded on a screen: hot.w is the tone that becomes black. */
+fn finish(c: vec3f, at: vec2u) -> vec4f { let q = (c - F.hot.w) / (1 - F.hot.w) + noise(at, 3) * F.grain.w; if (ENCODED) { return vec4f(q, 1); } let s = max(q, vec3f(0)); return vec4f(select(pow((s + .055) / 1.055, vec3f(2.4)), s / 12.92, s <= vec3f(.04045)), 1); }
 
 @group(0) @binding(2) var layers: texture_2d<f32>;
 @fragment

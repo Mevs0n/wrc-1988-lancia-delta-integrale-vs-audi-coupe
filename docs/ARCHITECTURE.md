@@ -1,6 +1,6 @@
-# TROLLVEI 84 – architecture
+# WRC 1988 - Lancia Delta Integrale vs. Audi Coupe – architecture
 
-A rally stage that you drive in the browser. It is the playable version of a film that was modelled and rendered in Blender/Cycles (about 5 s per frame on a desktop with a fast graphics card).
+A rally stage that you drive in the browser. Its renderer comes from Trollvei 84, the playable version of a film that was modelled and rendered in Blender/Cycles (about 5 s per frame on a desktop with a fast graphics card).
 The goal is to lose as little of the film's picture as possible at 60 frames per second. Long loading is fine. The main view is the cockpit camera of the film.
 
 Stack: TypeScript + WebGPU (WGSL), no engine, no framework. Vite for development. Blender (Cycles) and Python for the offline pipeline that bakes the film scene into game data.

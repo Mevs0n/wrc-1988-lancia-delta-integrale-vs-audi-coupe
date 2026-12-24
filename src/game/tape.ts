@@ -1,7 +1,7 @@
 /** Memory of a run: the tape for the replay and the ghost of the best run in the browser. */
 import type { CarEvent, CarState } from '../types.ts';
 import { lerpCar, loadCar, newCarState, storeCar, STATE_SIZE, turn } from '../physics/state.ts';
-import { CAR } from '../physics/params.ts';
+import { CAR, chosen } from '../physics/params.ts';
 
 /** Pictures per second on the tape. */
 export const TAPE_HZ = 60;
@@ -25,7 +25,8 @@ export class Tape {
 }
 
 // ---------------------------------------------------------------- best run
-const KEY = 'trollvei84.best', HZ = 15, N = 9;
+/** Every car has its own best run. */
+const key = () => 'rally1988.best' + (chosen === 'varg' ? '' : '.' + chosen), HZ = 15, N = 9;
 export interface Best { time: number; splits: number[]; ghost: Ghost | null }
 
 /** Place and attitude of the best run, 15 times a second. */
@@ -45,8 +46,8 @@ export class Ghost {
 
 const store = () => { try { return typeof localStorage === 'undefined' ? null : localStorage; } catch { return null; } };
 export function loadBest(): Best | null {
-  try { const o = JSON.parse(store()?.getItem(KEY) ?? 'null'); if (!o || !(o.time > 0) || !Array.isArray(o.splits)) return null; let ghost: Ghost | null = null; if (o.ghost) { const b = atob(o.ghost), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); if (u.length % (4 * N) === 0 && u.length > 8 * N) ghost = new Ghost(new Float32Array(u.buffer)); } return { time: o.time, splits: o.splits, ghost }; } catch { return null; }
+  try { const o = JSON.parse(store()?.getItem(key()) ?? 'null'); if (!o || !(o.time > 0) || !Array.isArray(o.splits)) return null; let ghost: Ghost | null = null; if (o.ghost) { const b = atob(o.ghost), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); if (u.length % (4 * N) === 0 && u.length > 8 * N) ghost = new Ghost(new Float32Array(u.buffer)); } return { time: o.time, splits: o.splits, ghost }; } catch { return null; }
 }
 export function saveBest(b: Best) {
-  try { let g = ''; if (b.ghost) { const u = new Uint8Array(b.ghost.data.buffer, b.ghost.data.byteOffset, b.ghost.data.byteLength); for (let i = 0; i < u.length; i += 4096) g += String.fromCharCode(...u.subarray(i, i + 4096)); } store()?.setItem(KEY, JSON.stringify({ time: b.time, splits: b.splits, ghost: b.ghost ? btoa(g) : '' })); } catch { /* private window or no room left */ }
+  try { let g = ''; if (b.ghost) { const u = new Uint8Array(b.ghost.data.buffer, b.ghost.data.byteOffset, b.ghost.data.byteLength); for (let i = 0; i < u.length; i += 4096) g += String.fromCharCode(...u.subarray(i, i + 4096)); } store()?.setItem(key(), JSON.stringify({ time: b.time, splits: b.splits, ghost: b.ghost ? btoa(g) : '' })); } catch { /* private window or no room left */ }
 }

@@ -21,8 +21,8 @@ struct BlobOut { @builtin(position) pos: vec4f, @location(0) at: vec2f, @locatio
 }
 struct BlobSum { @location(0) light: vec4f, @location(1) way: vec4f }
 @fragment fn blob_fragment(i: BlobOut) -> BlobSum { var g = exp(-.5 * dot(i.at, i.at)) - .034; if (g <= 0) { discard; }
-  // torn outline, so that no parcel can be seen as a ball
-  let n = textureSampleLevel(pattern, wrap, i.at * .060 + i.seed, 5).yz * .6 + textureSampleLevel(pattern, wrap, i.at * .17 + i.seed.yx, 4).yz * .4; g *= sat((n.x - .30) * 2.4 + (n.y - .24) * 1.6) * 1.5; let t = i.c.w * g; var o: BlobSum; o.light = vec4f(i.c.rgb * t, t); o.way = vec4f(i.z.x * t, (i.z.x * i.z.x + i.z.y * i.z.y) * t, 0, 0); return o; }
+  // torn outline, so that no parcel can be seen as a ball; the fumes of the exhaust (negative depth) are too small for it
+  let n = textureSampleLevel(pattern, wrap, i.at * .060 + i.seed, 5).yz * .6 + textureSampleLevel(pattern, wrap, i.at * .17 + i.seed.yx, 4).yz * .4; g *= select(sat((n.x - .30) * 2.4 + (n.y - .24) * 1.6) * 1.5, .15, i.z.y < 0); let t = i.c.w * g; var o: BlobSum; o.light = vec4f(i.c.rgb * t, t); o.way = vec4f(i.z.x * t, (i.z.x * i.z.x + i.z.y * i.z.y) * t, 0, 0); return o; }
 
 struct FsOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f }
 @vertex fn over_vertex(@builtin(vertex_index) i: u32) -> FsOut { let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u)); var o: FsOut; o.pos = vec4f(p.x * 2 - 1, 1 - p.y * 2, 0, 1); o.uv = p; return o; }
@@ -34,7 +34,7 @@ struct FsOut { @builtin(position) pos: vec4f, @location(0) uv: vec2f }
   let dt = (t1 - t0) / 10; var sum = vec4f(0); var way = vec2f(0); var sun = 0.0;
   for (var k = 0; k < 10; k++) {
     let t = t0 + (f32(k) + .5) * dt; let q = p0 + pd * t; let y = q.y - 1.1; let w = vec2f(.78 + 1.15 * (1 - exp(-y / 9)), .38 + .85 * (1 - exp(-y / 4.5))); let e = vec2f(q.x - X.veil.y * .5 * q.y * q.y, q.z - .10) / w; let n = noise3((V.cam + d * t) / 1.9);
-    let r = smoothstep(0, 2.4, y) * smoothstep(X.veil.w - 1.1, (X.veil.w - 1.1) * .5, y) * exp(-y / (.55 * max(X.veil.z, 6.0)) - .5 * dot(e, e)) / (w.x * w.y) * max(1 + .9 * n.x + .5 * n.y, 0); let l = log2(t) - X.lens.z; sum += vec4f(d * t, 1) * r; way += vec2f(l, l * l) * r; if (F.sun > 0) { sun += r * sun_visible_vertex(d * t); }
+    var r = smoothstep(0, 2.4, y) * smoothstep(X.veil.w - 1.1, (X.veil.w - 1.1) * .5, y) * exp(-y / (.55 * max(X.veil.z, 6.0)) - .5 * dot(e, e)) / (w.x * w.y) * max(1 + 1.4 * n.x + .9 * n.y, 0); let l = log2(t) - X.lens.z; r *= dust_near(t) * dust_wheel(q.y); sum += vec4f(d * t, 1) * r; way += vec2f(l, l * l) * r; if (F.sun > 0) { sun += r * sun_visible_vertex(d * t); }
   }
   let m = X.veil.x * .31831 * dt * length(d); let tau = sum.w * m; if (tau < .0015) { discard; } let rel = sum.xyz / sum.w; let p = V.cam + rel; var o: BlobSum; o.light = vec4f(in_fog(air_lit(p, rel, max(p.z - F.carPos.z, .1), .55, sun / sum.w), p) * tau, tau); o.way = vec4f(way * m, 0, 0); return o;
 }
@@ -49,11 +49,15 @@ fn before(z: f32, w: vec2f) -> f32 { let s = sqrt(max(w.y - w.x * w.x, 4e-4)); r
 struct StreakOut { @builtin(position) pos: vec4f, @location(0) at: vec2f, @location(1) @interpolate(flat) size: vec3f, @location(2) @interpolate(flat) c: vec4f, @location(3) dist: f32 }
 @vertex fn streak_vertex(@builtin(vertex_index) i: u32, @builtin(instance_index) k: u32) -> StreakOut {
   let s = streaks[k]; let hs = X.size.xy * .5; let a = s.a.xy * hs; let b = s.b.xy * hs; let way = a - b; let l = length(way); let e = select(vec2f(1, 0), way / max(l, 1e-4), l > .01); let hl = l * .5; let hw = s.a.w; let side = f32(i & 1u) * 2 - 1; let end = f32(i >> 1u) * 2 - 1;
-  let rim = hw + s.c.w + .5; let at = vec2f(end * (hl + rim), side * rim); let p = (a + b) * .5 + e * at.x + vec2f(-e.y, e.x) * at.y; var o: StreakOut; o.pos = vec4f(p / hs, .5, 1); o.at = at; o.size = vec3f(hl, hw, s.c.w); o.dist = mix(s.b.z, s.a.z, end * .5 + .5);
+  let rim = hw + abs(s.c.w) + .5; let at = vec2f(end * (hl + rim), side * rim); let p = (a + b) * .5 + e * at.x + vec2f(-e.y, e.x) * at.y; var o: StreakOut; o.pos = vec4f(p / hs, .5, 1); o.at = at; o.size = vec3f(hl, hw, s.c.w); o.dist = mix(s.b.z, s.a.z, end * .5 + .5);
   // mist in front of the drop
   let uv = vec2f(.5 + (a.x + b.x) / hs.x * .25, .5 - (a.y + b.y) / hs.y * .25); let m = textureSampleLevel(mistLight, linearClamp, uv, 0); var t = 1.0; if (m.a > .001) { let w = textureSampleLevel(mistWhere, linearClamp, uv, 0).xy / m.a; t = exp(-m.a * before(log2(s.a.z) - X.lens.z, w)); }
   o.c = vec4f(s.c.rgb, s.b.w * t); return o;
 }
 @fragment fn streak_fragment(i: StreakOut) -> @location(0) vec4f {
-  let q = vec2f(max(abs(i.at.x) - i.size.x, 0), i.at.y); let r = length(q); var c = sat((i.size.y - r) / (2 * i.size.z) + .5); c = c * c * (3 - 2 * c); c *= smoothstep(0, .055 + .004 * i.dist, solid_at(i.pos.xy * X.size.zw) - i.dist); let a = c * i.c.a; if (a < .002) { discard; } return vec4f(i.c.rgb * a, a);
+  let solid = i.size.z < 0; var hw = i.size.y;
+  // clods and stones are lumpy, and what flies past during the exposure thins out towards both ends
+  if (solid) { let k = i.dist * 37 + i.size.x; hw *= .78 + .16 * sin(i.at.x / i.size.y * 1.7 + k) + .10 * sin((i.at.x * 2.9 + i.at.y * 2.3) / i.size.y + k * 1.7); }
+  let q = vec2f(max(abs(i.at.x) - i.size.x, 0), i.at.y); let r = length(q); var c = sat((hw - r) / (2 * abs(i.size.z)) + .5); c = c * c * (3 - 2 * c);
+  if (solid) { c *= mix(1.0, 1 - smoothstep(.25, 1.0, abs(i.at.x) / (i.size.x + i.size.y)), sat(i.size.x / i.size.y - .4)); } c *= smoothstep(0, .055 + .004 * i.dist, solid_at(i.pos.xy * X.size.zw) - i.dist); let a = c * i.c.a; if (a < .002) { discard; } return vec4f(i.c.rgb * a, a);
 }

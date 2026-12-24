@@ -1,0 +1,5 @@
+/* The typefaces, made by build/fonts.py: Archivo in two widths for words and figures, Doto for what a printer of the time has written. */
+@font-face { font-family: Stage; font-weight: 500; src: url(./type/text-500.woff2) format('woff2'); }
+@font-face { font-family: Stage; font-weight: 700; src: url(./type/text-700.woff2) format('woff2'); }
+@font-face { font-family: 'Stage Wide'; font-style: italic; font-weight: 800; src: url(./type/wide.woff2) format('woff2'); }
+@font-face { font-family: 'Stage Print'; font-weight: 700; src: url(./type/print.woff2) format('woff2'); }

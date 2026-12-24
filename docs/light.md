@@ -49,6 +49,8 @@ Leaves get their light per vertex, bark and stones per pixel, impostors per pixe
 `sky_color`: the film mixes a cloud photograph with the fog colour near the horizon; `sky.py` evaluates exactly that node tree. The glow around the sun is a formula in the shader. Error against Cycles: .07 % closed, .09 % with the sun.
 `fog_between` / `fog_apply`: the fog that every material of the film mixes in (thin everywhere, denser near z = 0, brighter where the forest is open, glowing towards the sun). `open` is the film's own map with 3 m cells. Checked in six film frames: mean error 2e-4 to 2e-3 of the light.
 
+**Clear sky** (`Frame.land.w`, stages of the championship). The baked light holds a closed sky, so `closed_gain()` turns it down, `clear_sky()` replaces the cloud picture and the sun shines on the whole stage. There are three such suns: the first one of the film (9°) and two from `pipeline/sun/high.py` (38° in the wood, 55° in open country with fewer trees). Colours in `CLEAR_SUN` and `HIGH_SUN`, the haze in `CLEAR_HAZE` (`src/app/frame.ts`) are chosen by eye, there is no film to compare with. The soft light is still that of the full wood; `Frame.wood.w` makes it brighter in open country.
+
 ## The evening
 
 The last part of the stage (second sun, s > 1085) has the sky and the air of the film's last shot. One number passes from the closed sky to it, `evening()` = strength of the second sun, for sky, fog, light and the look of the film (`src/app/frame.ts`).

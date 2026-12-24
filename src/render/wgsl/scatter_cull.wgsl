@@ -1,6 +1,6 @@
 // Which plants and trees are in the picture, and with which level of detail. One dispatch per range of instances and view.
 struct Inst { x: f32, y: f32, z: f32, w: u32 }
-struct Variant { lo: vec3f, radius: f32, size: vec3f, height: f32, until: vec4f, first: vec4u, count: vec4u, misc: vec4f, tint0: vec3f, thin: f32, tint1: vec3f, pad: f32, bright: vec2f, first4: u32, count4: u32 }  // misc: class, largest distance, impostor or -1, step of the tilt
+struct Variant { lo: vec3f, radius: f32, size: vec3f, height: f32, until: vec4f, first: vec4u, count: vec4u, misc: vec4f, tint0: vec3f, thin: f32, tint1: vec3f, grows: f32, bright: vec2f, first4: u32, count4: u32 }  // misc: class, largest distance, impostor or -1, step of the tilt
 struct Part { zlo: f32, zhi: f32, base: u32, cap: u32 }
 struct Range { first: u32, count: u32, lodMin: u32, lodMax: u32, maxDist: f32, minSize: f32, useMask: f32, small: u32 }                 // small: coarsest level allowed to be the finest for plants without impostor
 @group(1) @binding(0) var<storage, read> inst: array<Inst>;
@@ -20,13 +20,17 @@ fn in_window(rel: vec3f, r: f32) -> bool {
   let z = dot(rel, V.forward); if (z < r + .3) { return true; }
   let c = vec2f(dot(rel, V.right) / V.tanX, -dot(rel, V.up) / V.tanY) / z * .5 + .5; let e = vec2f(r / V.tanX, r / V.tanY) / (z - r) * .5;
   let s = vec2f(textureDimensions(mask)); let lo = clamp((c - e) * s, vec2f(0), s - 1); let hi = clamp((c + e) * s, vec2f(0), s - 1); let w = max(hi.x - lo.x, hi.y - lo.y);
-  let m = i32(ceil(log2(max(w, 1)))); let lv = min(m, i32(textureNumLevels(mask)) - 1); let a = vec2i(lo) >> vec2u(u32(lv)); let b = vec2i(hi) >> vec2u(u32(lv));
+  let lv = i32(ceil(log2(max(w, 1)))); if (lv >= i32(textureNumLevels(mask))) { return true; } let a = vec2i(lo) >> vec2u(u32(lv)); let b = vec2i(hi) >> vec2u(u32(lv));
   return max(max(textureLoad(mask, a, lv).r, textureLoad(mask, b, lv).r), max(textureLoad(mask, vec2i(a.x, b.y), lv).r, textureLoad(mask, vec2i(b.x, a.y), lv).r)) > .02;
 }
+
+/** How far a tree leans per metre of height. */
+fn lean_of(w: u32, step: f32) -> vec2f { let t = vec2f(f32((w >> 16u) & 15u), f32((w >> 20u) & 15u)) - 8; let q = select(t * step, t * abs(t) * -step, step < 0); let a = f32(w & 255u) * (2 * PI / 256); return vec2f(cos(a) * q.y + sin(a) * q.x, sin(a) * q.y - cos(a) * q.x); }
 
 @compute @workgroup_size(64) fn cull(@builtin(global_invocation_id) g: vec3u) {
   if (g.x >= R.count) { return; }
   let id = R.first + g.x; let I = inst[id]; let vi = I.w >> 24u; let v = variants[vi]; let scale = f32((I.w >> 8u) & 255u) * .01;
+  if ((v.grows == 1 || v.grows == 4 || v.grows == 8) && treeless(vec2f(I.x, I.y))) { return; } if (v.grows >= 5 && v.grows < 8 && hash1(id * 7u + 1u) < F.leaf.w) { return; }   // another country
   let foot = vec3f(I.x, I.y, I.z) - V.cam; let rad = v.radius * scale; let mid = foot + vec3f(0, 0, (v.lo.z + v.size.z * .5) * scale); let dist = length(mid);
   if (dist - rad > min(R.maxDist, v.misc.y) || rad < R.minSize * dist) { return; }
   if (!in_view(mid, rad)) { return; }
@@ -40,7 +44,7 @@ fn in_window(rel: vec3f, r: f32) -> bool {
   for (var k = 0u; k < n; k++) {
     let p = parts[first + k];
     if (n > 2u) {                                                          // trees: every slice on its own
-      let h = (p.zhi - p.zlo) * .5 * scale; let c = foot + vec3f(0, 0, (p.zhi + p.zlo) * .5 * scale); let r = length(vec2f(h, min(rad, v.size.x * .5 * scale)));
+      let h = (p.zhi - p.zlo) * .5 * scale; let up = (p.zhi + p.zlo) * .5 * scale; let c = foot + vec3f(lean_of(I.w, v.misc.w) * up, up); let r = length(vec2f(h, min(rad, v.size.x * .5 * scale * (1 + .5 * F.wood.y))));
       if (!in_view(c, r)) { continue; } if (masked && !in_window(c, r)) { continue; }
     }
     let at = atomicAdd(&args[(first + k) * 5u + 1u], 1u); if (at < p.cap) { list[p.base + at] = id; }

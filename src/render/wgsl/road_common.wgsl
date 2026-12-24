@@ -18,7 +18,7 @@ struct RoadChunk { origin: vec3f, s0: f32, s1: f32, radius: f32, pad: vec2f }
 @group(2) @binding(9) var<storage, read> landChunks: array<vec4f>;         // five per chunk, the rows of land.pack
 @group(2) @binding(10) var trackTex: texture_2d<f32>;                      // what the tyres have done, see outside_tracks.wgsl
 
-const T_LITTER = 0; const T_MOSS = 1; const T_TURF = 2; const T_MUD = 3; const T_GRAVEL = 4; const T_NEEDLES = 5; const T_ROCKY = 6;
+const T_LITTER = 0; const T_MOSS = 1; const T_TURF = 2; const T_MUD = 3; const T_GRAVEL = 4; const T_NEEDLES = 5; const T_STONES = 6;
 const N_ROAD = 0; const N_WAVE = 1; const N_FINE = 2; const N_COARSE = 3; const N_WATER = 4;
 /** Number of the chunk and which copy is drawn (0 = the stage, 1, 2 = its mirror image behind the start and the finish, see ends.wgsl), both in instance_index. */
 const END_SHIFT = 14u;
@@ -38,6 +38,22 @@ fn keep(lg: vec2f, q: vec4f, cu: vec4f, cv: vec4f) -> vec4f { return 1 / ((1 + e
 /** Saturation of the HSV node of Blender for linear colours. */
 fn saturate_color(c: vec3f, k: f32) -> vec3f { let m = max(c.r, max(c.g, c.b)); return max(m - (m - c) * k, vec3f(0)); }
 fn turn(v: vec2f, a: f32) -> vec2f { let c = cos(a); let s = sin(a); return vec2f(c * v.x - s * v.y, s * v.x + c * v.y); }
+/** Loose stones and fallen leaves that gather along the edge of the road, one per square of a grid. a = covers this much, dark = light that is left beside a stone. */
+/** The grain of the ground picture c, laid over a stone so that it is not one plain colour. */
+fn grain(c: vec3f, mean: f32) -> f32 { return clamp(.45 + .55 * lum(c) / mean, .6, 1.5); }
+struct Bits { color: vec3f, slope: vec2f, a: f32, dark: f32 }
+fn bits(q: vec2f, dx: vec2f, dy: vec2f, size: f32, much: f32, leaf: bool) -> Bits {
+  var o = Bits(vec3f(0), vec2f(0), 0, 1); let px = max(length(dx), length(dy)) / size; let fade = 1 - smoothstep(.30, .95, px); if (fade <= 0 || much <= 0) { return o; }
+  let g = q / size; let c = floor(g); let id = (bitcast<u32>(i32(c.x)) * 73856093u) ^ (bitcast<u32>(i32(c.y)) * 19349663u) ^ select(0u, 83492791u, leaf); if (hash1(id) > much) { return o; }
+  let h = vec4f(hash1(id + 1u), hash1(id + 2u), hash1(id + 3u), hash1(id + 4u)); let r = select(mix(.12, .40, h.x * h.x), mix(.26, .40, h.x), leaf); let f = g - c - .5 - (h.yz - .5) * (1 - 2 * r); let cs = vec2f(cos(h.w * 6.2832), sin(h.w * 6.2832)); var v = vec2f(f.x * cs.x + f.y * cs.y, -f.x * cs.y + f.y * cs.x) / r;
+  if (leaf) { v.y *= 1.7 / max(1 - .35 * v.x, .4); } else { v.y *= 1 + .7 * h.y; }
+  // crushed stone has corners: the farthest of six flanks decides
+  var d = length(v); var n = vec2f(0); if (!leaf) { d = 0; for (var k = 0u; k < 6u; k++) { let t = (f32(k) + .9 * hash1(id + 5u + k)) * 1.0472; let e = vec2f(cos(t), sin(t)); let q = dot(v, e) / mix(.66, 1.0, hash1(id + 11u + k)); if (q > d) { d = q; n = e; } } }
+  let w = max(px / r, .04); o.a = (1 - smoothstep(1 - w, 1 + w, d)) * fade; o.dark = 1 - select(.55, .35, leaf) * fade * (1 - smoothstep(1.0, 1.5, d));
+  if (leaf) { o.color = mix(vec3f(.115, .062, .026), vec3f(.36, .22, .035), step(.62, h.y)) * mix(.55, 1.25, h.z) * (1 - .3 * step(abs(v.y), .07)); o.slope = vec2f(-cs.y, cs.x) * (h.x - .5) * .5; }
+  else { let e = n * (.75 * smoothstep(.45, .62, d)) + v * .25 + (h.xz - .5) * .5; o.slope = vec2f(e.x * cs.x - e.y * cs.y, e.x * cs.y + e.y * cs.x); o.color = mix(vec3f(.085, .078, .068), vec3f(.20, .185, .160), h.w) * mix(vec3f(1.12, .98, .84), vec3f(.95, 1, 1.05), h.y); }
+  return o;
+}
 fn slope_of(t: vec2f) -> vec2f { return t * 3.2 - 1.6; }
 /** Normal bent by a slope: g.x along the unit vector t, g.y along b. */
 fn tilt(n: vec3f, g: vec2f, t: vec3f, b: vec3f) -> vec3f { return normalize(n - t * g.x - b * g.y); }
@@ -106,24 +122,28 @@ fn sun_part(eye: vec2f, sun: vec3f, h: vec2f, m: vec2f, a2: f32, s2: f32) -> f32
 /** Shadowing of GGX over 4 NoL NoV, times NoL; 0 behind the surface. */
 fn smith(NoV: f32, NoL: f32, a2: f32) -> f32 { if (NoL <= 0) { return 0; } return .5 * NoL / (NoL * sqrt(NoV * NoV * (1 - a2) + a2) + NoV * sqrt(NoL * NoL * (1 - a2) + a2)); }
 
+/** A clear sky in standing water: a camera with the shutter open for a road in the shade sees it pale, not as deep blue paint. */
+fn pale(q: vec3f) -> vec3f { return select(q, mix(q, lum(q) * vec3f(.97, 1.0, 1.05), .62), CLEAR_SKY && F.rain < .05); }
 /** Light on the ground. sd = place on the stage. The baked light on the ground gives the amount, the ambient cube how it changes when the bump turns the surface. */
 fn shade_ground(g: Ground, rel: vec3f, sd: vec2f, pix: vec2f, lod: f32) -> vec3f {
-  let s = g.s; let v = normalize(-rel); let cube = ambient_fetch(sd, .05); let base = ground_light(sd, lod) * beside_sky(rel); let gain = base / max(ambient_eval(cube, s.geo), vec3f(1e-5));
+  let s = g.s; let v = normalize(-rel); let cube = ambient_fetch(sd, .05); let base = ground_light(sd, lod) * beside_sky(rel); let gain = base / max(ambient_eval(cube, s.geo), vec3f(1e-5)); let flank = ground_light(sd, lod) * .75;                      // light on the sides of the car, for its image in the water
   // body and its own weak shine
-  let n = above(s.normal, s.geo, v); let NoV = max(dot(n, v), .01); let e = film_share(NoV, s.rough, g.lost); let shine = s.f0 + (1 - s.f0) * max(e - .0201, 0) / .9799;
+  let n = above(s.normal, s.geo, v); let NoV = max(dot(n, v), .01); let e = film_share(NoV, s.rough, g.lost); let dust = select(1.0, mix(1.0, .22, smoothstep(.86, .93, s.rough)), CLEAR_SKY && F.rain < .05);       // dry earth has no film of water: seen flat from far away it stays earth and does not mirror the sky
+  let shine = s.f0 * dust + (1 - s.f0) * max(e - .0201, 0) / .9799 * dust;
   var c = s.albedo * ambient_eval(cube, s.normal) * gain * s.ao * (1 - shine) + shine_at(rel, n, s.geo, s.rough, g.lost) * min(gain, vec3f(1)) * shine * s.ao;
   // film of water
   let near = near_at(pix);
   let m = above(s.coatNormal, s.geo, v); let NcV = max(dot(m, v), .01);
-  if (s.coat > .004) { let w = film_share(NcV, s.coatRough, g.coatLost) * s.coat; c = c * (1 - w) + film_at(rel, m, s.geo, s.coatRough, g.coatLost, pix) * w; }
-  let sunny = F.sun > 0; var sun = 0.0; if (sunny) { sun = sun_visible_ground(world_fold(rel + V.cam) - V.cam, s.geo, pix); } let l = F.sunDir; let h = normalize(l + v); let VoH = sat(dot(v, h)); let E = F.sunColor * F.sun * sun;
+  if (s.coat > .004) { let w = film_share(NcV, s.coatRough, g.coatLost) * s.coat; let car = beside_mirror(rel, reflect(-v, m), s.coatRough * s.coatRough + 1.2 * sqrt(g.coatLost)); c = c * (1 - w) + mix(pale(film_at(rel, m, s.geo, s.coatRough, g.coatLost, pix)), flank * car.x, car.y) * w; }
+  let sunny = F.sun > 0; var sun = 0.0; if (sunny) { sun = sun_visible_ground(world_fold(rel + V.cam) - V.cam, s.geo, pix) * wood_dark(sd.y, 0); } let l = F.sunDir; let h = normalize(l + v); let VoH = sat(dot(v, h)); let E = F.sunColor * F.sun * sun;
   if (sun > 0) {
     let NoL = max(dot(s.normal, l), 0) * step(0.0, dot(s.geo, l)); let f = fresnel1(.02, VoH); let cover = 1 - s.coat * f;
-    c += E * cover * (s.albedo * (NoL / PI) + g.glitter * (s.f0 + (1 - s.f0) * (f - .02) / .98) * sun_on_bumps(v, l, s.normal, s.geo, s.rough, g.lost)); if (s.coat > .004) { c += E * (g.glitter * s.coat * f * sun_on_bumps(v, l, s.coatNormal, s.geo, s.coatRough, g.coatLost)); }
+    let parched = select(1.0, 1 - .96 * F.cover.w, CLEAR_SKY && F.rain < .05); let glint = g.glitter * parched;       // dry stone and dust scatter the sun: driven against it a dry road is bright, not a white sheet
+    c += E * cover * (s.albedo * (NoL / PI) + glint * (s.f0 + (1 - s.f0) * (f - .02) / .98) * sun_on_bumps(v, l, s.normal, s.geo, s.rough, g.lost)); if (s.coat > .004) { c += E * (glint * s.coat * f * sun_on_bumps(v, l, s.coatNormal, s.geo, s.coatRough, g.coatLost)); }
   }
   // standing water
   if (g.sheet > .002) {
-    let w = above(g.sheetNormal, s.geo, v); let k = max(dot(w, v), .01); let f = g.sheetF0 + (1 - g.sheetF0) * (water_fresnel(k) - .0201) / .9799; var q = look(rel, reflect(-v, w), s.geo, g.sheetRough, near) * f;
+    let w = above(g.sheetNormal, s.geo, v); let k = max(dot(w, v), .01); let f = g.sheetF0 + (1 - g.sheetF0) * (water_fresnel(k) - .0201) / .9799; var q = pale(look(rel, reflect(-v, w), s.geo, g.sheetRough, near)); let car = beside_mirror(rel, reflect(-v, w), g.sheetRough * g.sheetRough); q = mix(q, flank * car.x, car.y) * f;
     let NoL = dot(w, l); if (sun > 0 && NoL > 0) { q += E * g.glitter * NoL * fresnel1(.02, VoH) * ggx(sat(dot(w, h)), NoL, k, max(g.sheetRough, .06)); }
     c = mix(c, s.albedo * base * (1 - f) + q, g.sheet);
   }

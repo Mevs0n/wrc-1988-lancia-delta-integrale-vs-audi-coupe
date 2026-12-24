@@ -11,12 +11,14 @@
 | [light.md](light.md), [sun.md](sun.md) | Light of the sky baked in Cycles, fog; low sun and its beams |
 | [probes.md](probes.md) | Live pictures of the surroundings: what paint, glass and wet road reflect, how bright the cabin is |
 | [rain.md](rain.md) | Water on the windscreen, wiper, drops on the other windows, rings in the puddles |
+| [cars80.md](cars80.md) | Lancia Delta Integrale and Audi quattro: figures, files, how they are made |
 | [car_inside.md](car_inside.md) | Cabin, driver, steering wheel: how the film's scene became shapes, materials and light of the game |
 | [car_outside.md](car_outside.md), [outside.md](outside.md), [fx.md](fx.md) | The car from outside: its shape and materials; shade, lamps, tracks, cameras; spray, mud, smoke |
 | [film.md](film.md) | The last step of every picture: lens, exposure, halation, film curve, grain, motion blur of the cabin |
 | [audio.md](audio.md) | The synthesiser |
+| [season.md](season.md) | The championship of 1988: what is real, points, times of the rivals, other ground on the same road |
+| [tracks.md](tracks.md) | Other roads than that of the film, made from maps: Cropton for the RAC, Colla di Langan for Sanremo, Col de Turini for Monte Carlo, Ota – Evisa for Corsica, Tarzan for the Acropolis Rally, the old road to El Cóndor for Argentina, Leustu for the 1000 Lakes, the hills of Lameirinha for Portugal, a road near Finntorp for Sweden, the C-Line in Capitol State Forest for the Olympus Rally, Motu Road for New Zealand, a white road below Radicofani for the gravel of Sanremo, Lagoa Azul for the tarmac of Portugal, Mount Suswa for the Safari, a laterite road near Aké-Béfiat for the Ivory Coast |
 | [ui.md](ui.md) | Menu, instruments, letters |
-| [scores.md](scores.md) | The board of times: what is sent and kept, what is refused |
 | [hosting.md](hosting.md) | Hosts and prices, steps for the first time and for every release |
 
 How to change something: [../CONTRIBUTING.md](../CONTRIBUTING.md). Where things come from: [../CREDITS.md](../CREDITS.md).

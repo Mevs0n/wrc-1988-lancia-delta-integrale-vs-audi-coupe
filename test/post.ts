@@ -22,7 +22,7 @@ const camel = (k: string) => k.replace(/_(\w)/g, (_, c) => c.toUpperCase());
 function params(film: FilmPost, r: Ref, grain: boolean): FilmParams {
   const o = Object.fromEntries(Object.entries(r.meta.options).map(([k, v]) => [camel(k), v])), look = { ...film.meta.looks[r.meta.look], ...o, window: film.meta.looks[r.meta.look].window } as FilmLook; for (const [k, v] of q) if (k.startsWith('look.')) (look as any)[k.slice(5)] = +v;
   const s = r.meta.sun, sun = s?.length && q.has('sprite') ? { sunScreen: [s[0] / r.w, s[1] / r.h, +(q.get('visible') ?? 1)], sunRadius: s[2] / r.h, sunColor: s.slice(3) } : {};
-  return { ...look, ...sun, ev: r.meta.ev, grain: grain ? look.grain : 0, time: +(q.get('t') ?? 0), frame: 0, autoExposure: 0, dither: 0 };
+  return { ...{ black: 0 } as Partial<FilmLook>, ...look, ...sun, ev: r.meta.ev, grain: grain ? look.grain : 0, time: +(q.get('t') ?? 0), frame: 0, autoExposure: 0, dither: 0 };
 }
 
 const F16 = (globalThis as any).Float16Array as new (b: ArrayBufferLike, o?: number, n?: number) => Float32Array;

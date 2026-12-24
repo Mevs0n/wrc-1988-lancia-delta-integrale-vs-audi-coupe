@@ -1,0 +1,8 @@
+// node pipeline/sun/high.mjs OUT : the plants of the stage (shapes, places) and its centre line without compression, for high.cpp
+import fs from 'node:fs'; import zlib from 'node:zlib'; import { MeshoptDecoder as M } from 'meshoptimizer'; await M.ready;
+const R = new URL('../../public/assets/', import.meta.url), O = process.argv[2] + '/'; fs.mkdirSync(O, { recursive: true });
+function pack(f) { const b = fs.readFileSync(new URL(f, R)), n = b.readUInt32LE(4), h = JSON.parse(b.subarray(8, 8 + n)); return { meta: h.meta, get(k) { const e = h.arrays[k], at = 8 + n + e.offset; let z = b.subarray(at, at + e.bytes); if (e.codec === 'raw') return z; z = zlib.gunzipSync(z); if (e.codec === 'gz') return z; const o = new Uint8Array(e.count * e.stride); (e.codec === 'mvgz' ? M.decodeVertexBuffer : M.decodeIndexBuffer).call(M, o, e.count, e.stride, z); return o; } }; }
+const veg = pack('veg/veg.pack'), sc = pack('stage/scatter.pack'), tr = pack('stage/track.pack'); for (const k of ['vb', 'ib']) fs.writeFileSync(O + k, veg.get(k)); fs.writeFileSync(O + 'inst', sc.get('inst')); for (const k of ['x', 'y']) fs.writeFileSync(O + 'road_' + k, tr.get(k));
+// grows as in src/render/scatter.ts: 1 = loses its leaves, 4 = needles; both may be missing in open country
+const woody = [[1, /^(birch|small_birch|rowan|shrub|sapling)_/], [4, /^(spruce|pine|young_spruce)_/], [0, /^(fern|bracken|stump|log|boulder)_/]]; let t = '';
+sc.meta.variants.forEach((n, i) => { const g = woody.find(q => q[1].test(n)), v = veg.meta.variants[n]; if (!g || !v) return; const P = v.lods[0].parts; t += `V ${i} ${g[0]} ${[...v.lo, ...v.size].join(' ')} ${P.length}\n${P.map(p => `${p.first} ${p.count} ${p.mat === 'leaf' ? 1 : 0}\n`).join('')}`; }); fs.writeFileSync(O + 'parts.txt', t);

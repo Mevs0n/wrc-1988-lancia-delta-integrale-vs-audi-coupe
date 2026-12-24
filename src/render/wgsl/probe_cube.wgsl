@@ -23,12 +23,14 @@ struct CubeU { off: array<vec4f, 6>, step: vec4f, taps: array<vec4f, 24> }   // 
 @group(1) @binding(3) var cubeOut: texture_storage_2d_array<rgba16float, write>;
 @group(1) @binding(4) var levelIn: texture_2d_array<f32>;
 
+/** A single broken number would stay here for ever: the road mirrors the cube, and the cube sees the road. */
+fn finite(v: vec4f) -> bool { return all((bitcast<vec4u>(v) & vec4u(0x7f800000u)) != vec4u(0x7f800000u)); }
 /** Every direction looks up the point that the faces have seen there and follows it to the present place of the car. cubeA = faces, cubeB = result of the last frame. */
 @compute @workgroup_size(8, 8) fn resolve(@builtin(global_invocation_id) id: vec3u) {
   let size = textureDimensions(cubeOut).x; let dir = normalize(cube_dir(id.z, (vec2f(id.xy) + .5) / f32(size) * 2 - 1)); let was = textureSampleLevel(cubeB, linearClamp, dir, 0); var w = was.a; var k = id.z; var c = vec4f(0); var known = 1.0;
   for (var i = 0; i < 2; i++) { let d = dir + Q.off[k].xyz * min(w, .5); k = cube_side(d); known = Q.off[k].w; c = textureSampleLevel(cubeA, linearClamp, d, 0); w = c.a; }
   if (known < .5) { c = vec4f(sky_color(normalize(vec3f(dir.xy, max(dir.z, .02)))) * (.06 + .5 * openness(world_fold(F.carPos).xy)), .05); }
-  let old = textureSampleLevel(cubeB, linearClamp, dir + Q.step.xyz * min(c.a, .5), 0); textureStore(cubeOut, id.xy, id.z, mix(old, c, Q.step.w));
+  let old = textureSampleLevel(cubeB, linearClamp, dir + Q.step.xyz * min(c.a, .5), 0); let sound = finite(c); let both = sound && finite(old); textureStore(cubeOut, id.xy, id.z, select(select(vec4f(0, 0, 0, .05), c, sound), mix(old, c, Q.step.w), both));
 }
 /** Mean of four texels. */
 @compute @workgroup_size(8, 8) fn shrink(@builtin(global_invocation_id) id: vec3u) {

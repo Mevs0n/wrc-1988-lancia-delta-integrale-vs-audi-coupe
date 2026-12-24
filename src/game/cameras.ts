@@ -1,7 +1,8 @@
-/** Cameras. The main one is the camera of the film: on the roll cage behind the driver's right shoulder, with the same small tremble. */
+/** Cameras. The main one is on the roll cage between the seats and looks straight ahead; the second one sits where the driver's eyes are. Both have the small tremble of the film's camera. */
 import type { CameraMode, CarState, Settings } from '../types.ts';
 import { centrePoint, type Solid, type StagePoint, type Track } from '../world/track.ts';
 import { turn } from '../physics/state.ts';
+import { ROAD } from '../world/roads.ts';
 import { FINISH, START } from './stage.ts';
 import { carMatrix, clamp, lookAt, m4, mul, nudge, sst, vnoise, type M4 } from './mat.ts';
 
@@ -21,17 +22,21 @@ export interface View {
   distance: number;
   /** name of the trackside camera */
   shot: string;
+  /** in the car: seen with the eyes of the driver, whose head is then not drawn */
+  eyes: boolean;
 }
 
 /** Where the player looks, rad: to the right, up. */
 export interface Look { yaw: number; pitch: number; back: boolean; zoom: number }
 
-/** hardpoints.py: CAM_HERO; the other one stands in front of the windscreen, 17 cm from the glass, over the rear edge of the bonnet */
-const HERO = { p: [.250, -1.000, 1.240], t: [-.170, .685, .972] }, BONNET = { p: [0, .80, 1.04], t: [0, 8, .66] };
-/** How far the head may turn in the cockpit, rad to the left and to the right: farther to the left the cabin has no walls. */
-const SEEN = [-.61, 1.22] as const, AROUND = [-.8, .8] as const, ALL = [-Infinity, Infinity] as const;
+/** Between the backs of the seats, with both of the crew in the picture; on the bar of the cage between the seats, straight ahead; the eyes of the driver; in front of the windscreen, 17 cm from the glass, over the rear edge of the bonnet */
+const REAR = { p: [0, -1.000, 1.285], t: [0, .000, 1.125] }, CAGE = { p: [0, -.550, 1.220], t: [0, .450, 1.085] }, EYES = { p: [-.365, -.285, 1.140], t: [-.365, .715, .975] }, BONNET = { p: [0, .80, 1.04], t: [0, 8, .66] };
+/** Cars whose windscreen stands farther forward: at .80 m the camera would be inside of them. y, z (test/holes.test.ts reads them too) */
+export const BONNETS: Record<string, [number, number]> = { golf: [1.02, 1.09], kadett: [.93, 1.06], renault: [.92, 1.07], subaru: [.90, 1.07], mazda: [.93, 1.07] };
+/** How far the head may turn in the cockpit, rad to the left and to the right: farther round the cabin has no walls. The eyes look down no farther than to the wheel. */
+const SEEN = [-.85, .97] as const, TURNS = [-.95, 1.1] as const, DOWN = -.32, AROUND = [-.8, .8] as const, ALL = [-Infinity, Infinity] as const;
 /** How far the player may turn the view, rad to the left and to the right. From outside all the way round. */
-export const reach = (mode: CameraMode): readonly [number, number] => mode === 'cockpit' ? SEEN : mode === 'bonnet' ? AROUND : ALL;
+export const reach = (mode: CameraMode, eyes = false): readonly [number, number] => mode === 'cockpit' ? eyes ? TURNS : SEEN : mode === 'bonnet' ? AROUND : ALL;
 const base = (c: { p: number[]; t: number[] }) => lookAt(c.p[0], c.p[1], c.p[2], c.t[0], c.t[1], c.t[2], 0, m4());
 
 /** One camera beside the road or on another vehicle, valid while the car is between from and to. */
@@ -57,6 +62,8 @@ export const SHOTS: Shot[] = [
   { name: 'left five', kind: 'stand', from: 1382, to: 1470, s: 1443, d: 4.1, h: 1.3, fov: 22, fov2: 46, near: 12 },
   { name: 'finish', kind: 'stand', from: 1470, to: 1538, s: 1549, d: -3.3, h: 1.5, fov: 20, fov2: 42, near: 14 },
 ];
+/** The cuts for the stage that is driven the other way: the same stretches from the end to the beginning, every tripod at the far end of its stretch again. The hairpin is seen from the same place. */
+export const BACK: Shot[] = (() => { const L = 1604, turned = SHOTS.slice(1).reverse().map((q): Shot => ({ ...q, from: L - q.to, to: L - q.from, ...(q.kind === 'stand' ? q.name === 'hairpin' ? { s: L - q.s!, d: -q.d! } : { s: L - (q.from + q.to - Math.min(q.s!, q.to)), d: Math.sign(q.d!) * Math.min(Math.abs(q.d!), 3.4) } : {}) })); turned[turned.length - 1].to = 1538; return [{ ...SHOTS[0], to: turned[0].from }, ...turned]; })();
 /** The car comes to rest in front of this one; s = 16 m behind the place where that happens (stopFor). */
 export const STOP: Shot = { name: 'stop', kind: 'stand', from: 1538, to: 9999, s: 1592, d: 2.7, h: .85, fov: 20, fov2: 34, near: 12 };
 /** The last camera for somebody who crosses the finish line at v m/s. */
@@ -65,7 +72,7 @@ export const stopFor = (v: number): Shot => ({ ...STOP, s: clamp(FINISH + 18 + v
 export const CHASE: Shot = { name: 'chase', kind: 'chase', from: 0, to: 0, fov: 60 }, CABIN: Shot = { name: 'cabin', kind: 'cockpit', from: 0, to: 0, fov: 66 }, LINE: Shot = { name: 'line', kind: 'line', from: 0, to: 0, x: 2.5, y: -5.0, z: .58, d2: -.5, h2: .18, lead2: 1.5, fov: 46, aim: [-.15, 1.0, .72] };
 
 /** Behind the menu: the car stands in the dark wood, its lamps shine on the wet road and into the mist. Place of the car (s, d) and how far its front wheels are turned (-1 ... 1). */
-export const MENU = { s: 388, d: .25, steer: -.45 };
+export const MENU = ROAD.menu;
 /** The camera of the menu: x, y, z = middle of its slow way, and aim, in car space. */
 export const POSTER: Shot = { name: 'poster', kind: 'poster', from: 0, to: 0, x: -3.6, y: 8.4, z: .62, fov: 40, aim: [0, .4, .66] };
 
@@ -81,9 +88,11 @@ export function shotPlace(T: Track, q: Shot, s: number, d: number, o: { x: numbe
 /** Follows x like something with weight. */
 class Follow { x = 0; v = 0; set(x: number) { this.x = x; this.v = 0; } step(goal: number, hz: number, damp: number, dt: number) { const w = 2 * Math.PI * hz, n = Math.max(1, Math.ceil(dt * hz * 12)), h = dt / n; for (let i = 0; i < n; i++) { this.v += (w * w * (goal - this.x) - 2 * damp * w * this.v) * h; this.x += this.v * h; } return this.x; } }
 
+/** Another place for the camera in the cabin: eye and aim, in metres of the car (`eye=` in the address, for pictures of the inside). */
+export const placed: { eye: number[] | null; /** the car, for the place over its bonnet */ car: string } = { eye: null, car: '' };
 export class Cameras {
-  readonly view: View = { mode: 'cockpit', matrix: m4(), fov: 66, inCar: m4(), car: m4(), cut: true, distance: 1, shot: '' };
-  private track: Track; private hero = base(HERO); private bonnet = base(BONNET); private inCar = m4(); private last = ''; private P = centrePoint(); private sd: StagePoint = { s: 0, d: 0 }; private near: Solid[] = []; private hintS = 0; private w = { x: 0, y: 0, z: 0 };
+  readonly view: View = { mode: 'cockpit', matrix: m4(), fov: 66, inCar: m4(), car: m4(), cut: true, distance: 1, shot: '', eyes: false };
+  private track: Track; private cage = base(placed.eye ? { p: placed.eye.slice(0, 3), t: placed.eye.slice(3, 6) } : CAGE); private back = base(REAR); private head = base(EYES); private bonnet = base({ p: [0, ...(BONNETS[placed.car] ?? BONNET.p.slice(1))], t: BONNET.t }); private inCar = m4(); private last = ''; private P = centrePoint(); private sd: StagePoint = { s: 0, d: 0 }; private near: Solid[] = []; private hintS = 0; private w = { x: 0, y: 0, z: 0 };
   // slow movements
   private lookYaw = new Follow(); private lookPitch = new Follow(); private leanX = new Follow(); private leanY = new Follow(); private leanZ = new Follow(); private dir = new Follow(); private cz = new Follow(); private dist = new Follow(); private aimA = new Follow(); private aimE = new Follow(); private zoom = 1; private az = 0; private time = 0; private hold = 0; private shotTime = 0; private free = { x: 0, y: 0, z: 0, on: false }; private shock = 0; private ringP = new Follow(); private ringR = new Follow(); private ringY = new Follow();
 
@@ -95,6 +104,10 @@ export class Cameras {
   outside = false;
   /** the second, farther place behind the car */
   far = false;
+  /** in the car: the driver's eyes instead of the camera on the cage */
+  eyes = false;
+  /** in the car: from the back seats, with driver and co-driver in the picture (`eyes` wins) */
+  rear = false;
   private sideNow = 0;
 
   constructor(track: Track) { this.track = track; }
@@ -111,7 +124,7 @@ export class Cameras {
     if (look.back && (mode === 'cockpit' || mode === 'bonnet')) mode = 'chase';
     const V = this.view, k = st.cameraShake; this.time += dt; V.mode = mode; V.cut = false; carMatrix(c.x, c.y, c.z, c.yaw, c.pitch, c.roll, V.car); this.zoom += (look.zoom - this.zoom) * (1 - Math.exp(-dt * 8)); let shot: Shot | null = null;
     if (mode === 'trackside') { shot = this.shot ?? SHOTS.find(q => c.s >= q.from && c.s < q.to) ?? STOP; if (shot.kind === 'cockpit' && this.outside) shot = CHASE; if (shot.kind === 'cockpit' || shot.kind === 'chase') mode = shot.kind; }
-    const name = shot ? shot.kind + shot.name + shot.from + '/' + (shot.s ?? 0) : mode, fresh = name !== this.last; if (fresh) { this.last = name; V.cut = true; this.shotTime = 0; for (const q of [this.ringP, this.ringR, this.ringY]) q.set(0); } this.ringP.step(0, 6.5, .17, dt); this.ringR.step(0, 5.6, .17, dt); this.ringY.step(0, 7.3, .17, dt); this.shotTime += dt; V.shot = shot?.name ?? ''; V.inCar = null;
+    const eyes = V.eyes = this.eyes && !shot && mode === 'cockpit'; const name = shot ? shot.kind + shot.name + shot.from + '/' + (shot.s ?? 0) : mode + (eyes ? ' eyes' : mode === 'cockpit' && this.rear ? ' rear' : ''), fresh = name !== this.last; if (fresh) { this.last = name; V.cut = true; this.shotTime = 0; for (const q of [this.ringP, this.ringR, this.ringY]) q.set(0); } this.ringP.step(0, 6.5, .17, dt); this.ringR.step(0, 5.6, .17, dt); this.ringY.step(0, 7.3, .17, dt); this.shotTime += dt; V.shot = shot?.name ?? ''; V.inCar = null;
     if (mode === 'cockpit' || mode === 'bonnet') this.onCar(c, mode, st, look, dt, fresh, k); else if (mode === 'chase') this.chase(c, st, look, dt, fresh, k); else if (mode === 'free') this.orbit(c, st, look, dt, fresh); else if (shot) this.trackside(c, shot, dt * Math.abs(rate), fresh, k, still, Math.sign(rate));
     if (fresh) this.sideNow = this.side; this.sideNow += (this.side - this.sideNow) * (1 - Math.exp(-dt * 3)); if (this.sideNow && shot && !V.inCar) nudge(V.matrix, 0, 0, 0, 0, Math.atan(this.sideNow * Math.tan(V.fov * Math.PI / 360)), 0);
     V.distance = Math.hypot(V.matrix[12] - c.x, V.matrix[13] - c.y, V.matrix[14] - c.z);
@@ -120,10 +133,10 @@ export class Cameras {
   /** Cockpit and bonnet: fixed to the body, so the horizon shows its roll and pitch. The head there has weight: braking throws it forward and down, a bend to the outside while the eyes stay a little more upright than the car, and in a slide it looks where the car goes, not where the nose points. */
   private onCar(c: CarState, mode: CameraMode, st: Settings, look: Look, dt: number, fresh: boolean, k: number) {
     const V = this.view, o = this.inCar, t = c.t, az = c.az, hit = Math.min(Math.abs(az), 14) / 14, n = (f: number, s: number) => vnoise(t * f, s * 3.1, s);
-    // the head turns a little into the corner; with the tail out it looks to where the car really goes. Only to the right, up to 13 degrees: to the left the camera looks already, and the helmet of the driver would hide the road
-    const head = mode === 'cockpit' ? 1 : .45, sp = Math.hypot(c.vx, c.vy), slide = sp > 2 && c.speed > 0 ? turn(c.yaw, Math.atan2(c.vx, c.vy)) : 0, out = sst(.05, .17, Math.abs(slide)), there = slide > 0 ? Math.min(slide * .72, .23) : mode === 'cockpit' ? 0 : Math.max(slide * .72, -.23), into = (clamp(c.yawRate * .11 + c.steerWheel * .00055, -.10, .10) * (1 - out) + there * out * (mode === 'cockpit' ? 1 : .7)) * sst(2, 9, Math.abs(c.speed)), round = look.yaw + into * k, wantY = mode === 'cockpit' ? clamp(round, SEEN[0], SEEN[1]) : round, wantP = look.pitch; if (fresh) { this.lookYaw.set(wantY); this.lookPitch.set(wantP); this.leanX.set(0); this.leanY.set(0); this.leanZ.set(0); }
-    const yaw = this.lookYaw.step(wantY, Math.abs(this.lookYaw.x) > 1.2 ? 3 : 1.3, .95, dt), pitch = this.lookPitch.step(wantP, 2.4, .9, dt); const tip = this.leanX.step(clamp(-c.ay, -11, 11) * .0026 * head, 1.4, .75, dt), lx = tip < 0 && mode === 'cockpit' ? tip * .5 : tip, ly = this.leanY.step(clamp(-c.ax, -11, 11) * .0036 * head, 1.6, .75, dt), lz = this.leanZ.step(clamp(-az, -16, 16) * .0006, 3.2, .5, dt);
-    o.set(mode === 'cockpit' ? this.hero : this.bonnet);
+    // the head turns a little into the corner; with the tail out it looks to where the car really goes, up to 13 degrees. The camera on the cage never turns by itself: it stands on the middle line of the car, and the smallest turn there looks as if it were bolted on crooked
+    const cage = mode === 'cockpit' && !V.eyes, [left, right] = reach(mode, V.eyes), most = -.23, head = mode === 'cockpit' ? 1 : .45, sp = Math.hypot(c.vx, c.vy), slide = sp > 2 && c.speed > 0 ? turn(c.yaw, Math.atan2(c.vx, c.vy)) : 0, out = sst(.05, .17, Math.abs(slide)), there = slide > 0 ? Math.min(slide * .72, .23) : Math.max(slide * .72, most), into = (clamp(c.yawRate * .11 + c.steerWheel * .00055, -.10, .10) * (1 - out) + there * out * (mode === 'cockpit' ? 1 : .7)) * sst(2, 9, Math.abs(c.speed)), round = look.yaw + (cage ? 0 : into * k), wantY = mode === 'cockpit' ? clamp(round, left, right) : round, wantP = V.eyes ? Math.max(look.pitch, DOWN) : look.pitch; if (fresh) { this.lookYaw.set(wantY); this.lookPitch.set(wantP); this.leanX.set(0); this.leanY.set(0); this.leanZ.set(0); }
+    const yaw = this.lookYaw.step(wantY, Math.abs(this.lookYaw.x) > 1.2 ? 3 : 1.3, .95, dt), pitch = this.lookPitch.step(wantP, 2.4, .9, dt); const tip = this.leanX.step(clamp(-c.ay, -11, 11) * .0026 * head, 1.4, .75, dt), lx = tip < 0 && cage ? tip * .5 : tip, ly = this.leanY.step(clamp(-c.ax, -11, 11) * .0036 * head, 1.6, .75, dt), lz = this.leanZ.step(clamp(-az, -16, 16) * .0006, 3.2, .5, dt);
+    o.set(mode === 'cockpit' ? V.eyes ? this.head : this.rear && !V.shot && !placed.eye ? this.back : this.cage : this.bonnet);
     // turning the head: about the neck behind the lens, not about the lens
     if (yaw || pitch) { const s = Math.sin(yaw), q = Math.cos(yaw), p0 = o[12], p1 = o[13]; for (let i = 0; i < 12; i += 4) { const x = o[i], y = o[i + 1]; o[i] = x * q + y * s; o[i + 1] = -x * s + y * q; } o[12] = p0 + .10 * s; o[13] = p1 - .10 * (1 - q); nudge(o, 0, 0, 0, pitch, 0, 0); }
     o[12] += lx * k; o[13] += ly * k; o[14] += lz * k;

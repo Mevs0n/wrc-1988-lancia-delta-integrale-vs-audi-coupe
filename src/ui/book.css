@@ -1,0 +1,58 @@
+/*
+ * The pages as papers of a rally of 1988, over ui.css: menus are pages of a road book (numbered rows between rules, holes for the rings), sheets are the lists of a rally office.
+ * Nothing leans here; ink is what the player chose or drove. The instruments while driving stay as ui.css has them. Without this file the pages are blue again.
+ */
+.ui { --page: #f2f0e9; --rule: #0d1033; --soft: rgba(13, 16, 51, .64); --thin: rgba(13, 16, 51, .26); --hole: rgba(13, 16, 51, .5); }
+
+/* the pages of the book lie on the picture, everything else on a dark table */
+.ui::before { background: rgba(16, 17, 22, .66); }
+.ui:is([data-page=menu], [data-page=pause], [data-page=help], [data-page=seat], [data-page=finish], [data-page=invite])::before { --edge: 8.4rem; right: auto; width: var(--edge); background: radial-gradient(circle at 50% 50%, var(--hole) .085rem, transparent .095rem) calc(100% - .12rem) .2rem / .3rem .54rem repeat-y, var(--page); box-shadow: .05rem 0 0 #fff, .09rem 0 .22rem rgba(0, 0, 0, .55); }
+.ui:is([data-page=pause], [data-page=finish])::before { --edge: 6.6rem; }
+.ui:is([data-page=invite], [data-page=help])::before { --edge: 10.4rem; }
+
+.side, .page.plate { --bone: var(--ink); --dim: var(--soft); --faint: var(--thin); color: var(--ink); }
+.side { padding-left: .7rem; }
+.side > header { margin-left: 0; }
+.side > .hints { left: .7rem; }
+.side > header :is(h1, p:first-child), .page h2, .invite > header p:first-child { font: 700 1em/1.1 Stage, Arial, sans-serif; text-transform: none; letter-spacing: -.01em; }
+.ui .side > header > h1 { font-size: .74rem; }
+.page h2 { font-size: .46rem; }
+.invite > header p:first-child { font-size: .4rem; }
+.side .brand b { color: #fff; background: var(--ink); }
+
+/* a row of the road book: number, what to do, distance */
+.list { counter-reset: row; }
+.cursor { display: none; }
+.ui .item { counter-increment: row; justify-content: flex-start; padding: 0 .16rem 0 0; font: 700 .28rem/1 Stage, Arial, sans-serif; text-transform: none; border-bottom: max(1px, .02rem) solid var(--rule); }
+.ui .item:first-of-type { border-top: max(1px, .02rem) solid var(--rule); }
+.ui .item::before { content: counter(row); align-self: stretch; display: flex; align-items: center; justify-content: center; width: .62rem; margin-right: .22rem; font-size: .24rem; border-right: max(1px, .02rem) solid var(--rule); }
+.item small { margin-left: auto; font-size: .24rem; }
+.ui .list:not(.away) .item.sel, .ui .item.sel { background: var(--sign); }
+.ui .away .item.sel { background: none; }
+
+.made, .account { clip-path: none; border: max(1px, .02rem) solid var(--rule); }
+.gpu { color: #fff; }
+
+/* settings, controls, credits */
+.page.plate { --plate: var(--page); border-top: 0; box-shadow: 0 .06rem .3rem rgba(0, 0, 0, .5); }
+.plate header { height: auto; padding-bottom: .14rem; border-bottom: .04rem solid var(--rule); }
+.row.sel { clip-path: none; }
+
+/* lists of the rally office */
+.paper { background-color: var(--page); }
+.paper header { color: var(--ink); background: none; border-bottom: .04rem solid var(--rule); padding-bottom: .2rem; }
+.paper.sheet header, .paper.card header { margin: -.4rem 0 .06rem; padding-left: 0; padding-right: 0; }
+.card header .inked { color: var(--stamp); }
+.box { padding: .1rem .22rem .08rem; font: 700 .46rem/1 Stage, Arial, sans-serif; background: none; border: .04rem solid var(--rule); clip-path: none; }
+.ui .tab { clip-path: none; background: #c9c8c2; }
+.ui .tab.on { background: var(--page); }
+.ui .onward { clip-path: none; font: 700 .28rem/.6rem Stage, Arial, sans-serif; text-transform: none; }
+.besttimes > .hints, .season .lead .hints { color: rgba(255, 255, 255, .85); }
+.ui .go { width: 5.2rem; padding-left: .32rem; font: 700 .4rem/.96rem Stage, Arial, sans-serif; text-transform: none; background: var(--sign); }
+.ui .go:not(.sel) { color: var(--ink); background: #c9c8c2; }
+.go :is(.plate, .dash) { display: none; }
+.entry.side { --bone: #fff; --dim: rgba(255, 255, 255, .85); }
+
+/* a narrow window: the page of the book fills it */
+.narrow.ui[data-page]::before { background: rgba(16, 17, 22, .66); }
+.narrow.ui[data-page]:is([data-page=menu], [data-page=pause], [data-page=help], [data-page=seat], [data-page=finish], [data-page=invite])::before { width: auto; right: 0; background: var(--page); box-shadow: none; }

@@ -4,6 +4,7 @@
  *      n=32        frames to add up; w, h, sun=0..1, fog=, ev=1 (stops), taa=1 = after the anti-aliasing, noprops
  *      hit=post:3:25:.4   the fourth post was hit at 25 m/s .4 seconds ago (type, number, speed, seconds; a list of times gives a strobe picture: .1,.3,.5)
  *      calm=1      how restless the picture is: standard deviation over time after the anti-aliasing, slow movement to the front (window.__stats.calm)
+ *      rally=2:hot:dark  spectators and boards of a stage of the season; back=1 = driven the other way round
  *    window.__hdr() gives the picture as base64 of 32 bit floats (rgb), see test/road_grab.mjs */
 import { initGpu, shader } from '../src/core/gpu';
 import { Loader } from '../src/core/loader';
@@ -11,9 +12,12 @@ import { bodyMatrix, mat4, type Vec3 } from '../src/core/math';
 import { newCarState } from '../src/physics/state';
 import { Ground } from '../src/render/ground';
 import { entry, layoutOf } from '../src/render/layouts';
+import { People } from '../src/render/people';
 import { Flight, Props } from '../src/render/props';
 import { Renderer, type FrameInput } from '../src/render/renderer';
 import type { CarEvent } from '../src/types';
+import { roadside } from '../src/world/laid';
+import type { Crowd } from '../src/world/people';
 import { Track } from '../src/world/track';
 
 const q = new URLSearchParams(location.search), num = (k: string, d: number) => q.has(k) ? Number(q.get(k)) : d, W = num('w', 1280), H = num('h', 720), N = num('n', 32), OPEN = num('open', 1) > 0, DEG = Math.PI / 180;
@@ -40,7 +44,7 @@ async function start() {
   const canvas = document.getElementById('v') as HTMLCanvasElement; canvas.width = W; canvas.height = H; canvas.style.width = W + 'px'; canvas.style.height = H + 'px';
   const gpu = await initGpu(r => { window.__fail = 'device lost: ' + r; }), d = gpu.device, ctx = canvas.getContext('webgpu')!; ctx.configure({ device: d, format: gpu.canvasFormat, alphaMode: 'opaque' });
   const loader = new Loader('/assets/'); await loader.init(); const R = new Renderer(gpu), track = await Track.load('/assets/stage/'); await R.load(loader); if (OPEN) { await openSky(R, loader); R.parts.length = 0; } for (let k = R.parts.length; k--;) if (/car/.test(R.parts[k].name)) R.parts.splice(k, 1);
-  const ground = new Ground(R), props = new Props(R); await Promise.all([ground.load(loader), props.load(loader)]); if (!q.has('noprops')) R.parts.unshift(props); R.parts.unshift(ground); Object.assign(window, { __R: R, __props: props, __track: track });
+  const ground = new Ground(R), props = new Props(R); await Promise.all([ground.load(loader), props.load(loader)]); if (!q.has('noprops')) R.parts.unshift(props); if (num('people', 1) > 0) { const people = new People(R); people.wait = true; await people.load(loader); if (q.has('rally')) { const [crowd, dress, skin] = q.get('rally')!.split(':'), rac = q.has('rac'), back = num('back', 0) > 0; people.set({ crowd: +crowd, dress: dress as Crowd['dress'], rac, ...(skin ? { skin: 'dark' as const } : {}) }, back); props.dress(roadside(track, back, 'gravel')); } R.parts.unshift(people); Object.assign(window, { __people: people }); } R.parts.unshift(ground); Object.assign(window, { __R: R, __props: props, __track: track });
   const hero = track.runMeta!.shots.hero, az = hero.sun!.azimuth * DEG, el = hero.sun!.elevation * DEG; let eye: number[] = Array.from(track.filmCamera('hero', num('frame', 150))), tanX = Math.tan(33 * DEG), sd: [number, number] = [0, 0], ahead = [0, 0];
   if (q.has('view')) { const [s, o, h, yaw, pitch, fov] = q.get('view')!.split(':').map(Number), e = track.toWorld(s, o), a = track.sample(s).heading + yaw * DEG; tanX = Math.tan(fov * DEG / 2); sd = [s, o]; ahead = [Math.sin(track.sample(s).heading), Math.cos(track.sample(s).heading)]; eye = Array.from(mat4.lookAlong(mat4.create(), [e.x, e.y, e.z + h], [Math.sin(a), Math.cos(a), Math.tan(pitch * DEG)], [0, 0, 1])); } else { const g = track.project(eye[12], eye[13]); sd = [g.s, g.d]; ahead = [Math.sin(track.sample(g.s).heading), Math.cos(track.sample(g.s).heading)]; }
   // ---- a staged hit: the car comes along the road with the post in front of its bumper

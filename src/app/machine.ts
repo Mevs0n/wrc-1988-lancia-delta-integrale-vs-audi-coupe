@@ -7,6 +7,9 @@ function nameFromWebgl(): string { try { const c = document.createElement('canva
 /** "ANGLE (Intel, Intel(R) UHD Graphics 770 (0x00004680) Direct3D11 vs_5_0 ps_5_0, D3D11)" → "Intel(R) UHD Graphics 770" */
 export const shortName = (s: string) => (/^ANGLE \([^,]*, (.*?)(?: \(0x[0-9a-f]+\))?(?: Direct3D.*| OpenGL.*|, .*)?\)$/i.exec(s)?.[1] ?? s).replace(/^ANGLE \w+ Renderer: /, '').trim();
 
+/** Name of whatever draws this page, for the numbers under key O. */
+export const cardName = (gpu: Gpu) => shortName(gpu.adapter.info.description || nameFromWebgl()) || gpu.name;
+
 /** Name of the built-in graphics unit that draws this page, null = it is a card of its own, or nobody can know. */
 export function builtIn(gpu: Gpu): string | null {
   const i = gpu.adapter.info, vendor = i.vendor.toLowerCase(), arch = i.architecture.toLowerCase(), name = shortName(i.description || nameFromWebgl()); if ((i as { isFallbackAdapter?: boolean }).isFallbackAdapter || /swiftshader|basic render|llvmpipe/i.test(name)) return name || 'software';

@@ -10,7 +10,6 @@ npm run dev                          # http://localhost:5199
 npm run typecheck
 node test/physics.test.ts            # 140 measurements of car, clock and replay, without a browser
 node test/track.test.ts              # the road against the numbers of the film
-node test/scores.test.ts             # the board of times: names, rules, server
 node tools/shot.mjs "/?film=150" shots/a.png        # a picture from an installed Chrome without a window
 node tools/drive.mjs                 # a robot plays from the menu to the finish and tries to break things
 ```
@@ -22,7 +21,7 @@ A computer with a stronger graphics card can take the pictures too: see the head
 * The numbers of the car: `src/physics/params.ts`. Drive, then run the tests.
 * Look of the picture: `src/render/post/looks.ts`.
 * A ghost car: `game.ghost` already holds the car of your best run at every moment, nothing draws it yet.
-* Your own version of the game: put your name into `src/ui/author.ts`.
+* Your own version of the game: put your name into `src/ui/identity.ts`.
 * A page for one part: every part has one in `test/`, so that nobody has to load the whole game to look at a puddle.
 * Phones: the page sends them away, because there are no buttons on the screen and 220 MB are a lot of a data plan. Both can be changed.
 

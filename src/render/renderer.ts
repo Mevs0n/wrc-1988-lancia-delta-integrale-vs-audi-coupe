@@ -12,6 +12,7 @@ import { CarLayer } from './cabin';
 import { FilmPost, HERO, OUTSIDE } from './post/film';
 import { SHARED } from './shared';
 import type { FrameInput, ViewTarget, WorldPart, WorldView } from './parts';
+import { ROAD } from '../world/roads';
 import passCode from './wgsl/passes.wgsl?raw';
 import taaCode from './wgsl/taa.wgsl?raw';
 import motionCode from './wgsl/motion.wgsl?raw';
@@ -23,6 +24,8 @@ export interface SunBaked { volume: GPUTexture; ground: GPUTexture; height: GPUT
 export interface ViewSpec { name: string; target: ViewTarget; /** null = depth only */ format?: GPUTextureFormat | null; /** the camera matrix contains a reflection (mirror, cube faces) */ mirrored?: boolean; far?: number; /** which plants, null = none */ scatter?: Partial<ViewOptions> | null }
 
 const SLOTS = 48;
+/** The road of the film: nothing lies on it. */
+const NOTHING = [0, 0, 0, 0];
 
 export class Renderer {
   readonly textures: Textures; readonly timer: Timer; readonly frameLayout: GPUBindGroupLayout; readonly scatter: Scatter; private frameBuf: GPUBuffer; private viewBuf: GPUBuffer; private sunBuf: GPUBuffer; private frameData = new Float32Array(FRAME_BYTES / 4); private frameU32 = new Uint32Array(this.frameData.buffer);
@@ -50,16 +53,19 @@ export class Renderer {
     this.aroundLayout = layoutOf(gpu, 'around', [tex(0, 'float', '2d', 2), tex(1, 'float', 'cube', 2)]); this.aroundNone = this.aroundGroup(target(d, { w: 1, h: 1, format: HDR }), target(d, { w: 1, h: 1, layers: 6, format: HDR }));
     this.scatter = new Scatter(gpu, this.frameLayout, SHARED); this.main = this.addView({ name: 'main', target: 'main', far: 900, scatter: { lodMin: 0, lodMax: 3, maxDist: 320, minSize: .0011 } }); this.parts.push(this.plants());
     const F2 = 2; this.pass1 = layoutOf(gpu, 'pass', [tex(0, 'float', '2d', F2), tex(1, 'depth', '2d', F2), tex(2, 'float', '2d', F2)]); this.taaLayout = layoutOf(gpu, 'taa', [tex(0, 'float', '2d', F2), tex(1, 'depth', '2d', F2), tex(2, 'float', '2d', F2), uni(3, false, F2)]); this.mbLayout = layoutOf(gpu, 'motion blur', [tex(0, 'float', '2d', F2), tex(1, 'float', '2d', F2), uni(2, false, F2)]);
-    this.taaBuf = d.createBuffer({ size: 96, usage: 72 }); this.mbBuf = [d.createBuffer({ size: 16, usage: 72 }), d.createBuffer({ size: 16, usage: 72 })];
+    this.taaBuf = d.createBuffer({ size: 144, usage: 72 }); this.mbBuf = [d.createBuffer({ size: 16, usage: 72 }), d.createBuffer({ size: 16, usage: 72 })];
     const m = shader(d, SHARED + passCode, 'passes'), full = (name: string, module: GPUShaderModule, entryPoint: string, formats: GPUTextureFormat[], l1: GPUBindGroupLayout | null, ds?: GPUDepthStencilState) => this.pipes[name] = d.createRenderPipeline({ label: name, layout: d.createPipelineLayout({ bindGroupLayouts: l1 ? [this.frameLayout, l1] : [this.frameLayout] }), vertex: { module, entryPoint: 'fs_vertex' }, fragment: { module, entryPoint, targets: formats.map(format => ({ format })) }, ...(ds ? { depthStencil: ds } : {}) });
-    full('sky', m, 'sky', [HDR], null, depthState(false, 'greater-equal')); full('fog', m, 'fog', [HDR], this.pass1); full('mirrorFog', m, 'mirror_fog', [HDR], this.pass1); full('down', m, 'down', [HDR], this.pass1); full('copy', m, 'copy', [HDR], this.pass1); full('show', m, 'show', [gpu.canvasFormat], this.pass1); full('raw', m, 'raw', [HDR], this.pass1);
+    this.farLayout = layoutOf(gpu, 'horizon', [tex(0, 'float', '2d', F2)]); this.seeFar(this.white); full('sky', m, 'sky', [HDR], this.farLayout, depthState(false, 'greater-equal')); full('fog', m, 'fog', [HDR], this.pass1); full('mirrorFog', m, 'mirror_fog', [HDR], this.pass1); full('down', m, 'down', [HDR], this.pass1); full('copy', m, 'copy', [HDR], this.pass1); full('show', m, 'show', [gpu.canvasFormat], this.pass1); full('raw', m, 'raw', [HDR], this.pass1);
     this.halfPipe = d.createRenderPipeline({ label: 'half', layout: d.createPipelineLayout({ bindGroupLayouts: [this.frameLayout, this.pass1] }), vertex: { module: m, entryPoint: 'fs_vertex' }, fragment: { module: m, entryPoint: 'copy', targets: [{ format: 'rgba8unorm-srgb' }] } });
     this.blitPipe = d.createRenderPipeline({ label: 'blit', layout: d.createPipelineLayout({ bindGroupLayouts: [this.frameLayout, this.pass1] }), vertex: { module: m, entryPoint: 'fs_vertex' }, fragment: { module: m, entryPoint: 'copy_world', targets: [{ format: HDR }, { format: MOVE, writeMask: 0 }] }, depthStencil: depthState(false, 'always') });
     const fsv = passCode.slice(passCode.indexOf('@vertex'), passCode.indexOf('@fragment')); full('taa', shader(d, SHARED + taaCode + fsv, 'taa'), 'taa', [HDR, HDR], this.taaLayout); full('blur', shader(d, SHARED + motionCode + fsv, 'motion blur'), 'blur', [HDR], this.mbLayout);
     this.car = new CarLayer(this); this.parts.unshift(this.car.part());
   }
 
-  async load(loader: Loader) { this.film = await FilmPost.create(this.gpu.device, loader.base, this.gpu.canvasFormat).catch(e => { console.warn('no film look:', String(e)); return null; }); this.ambient = await loadAmbient(this.gpu, loader, this.textures); this.bindFrame(); await Promise.all([this.scatter.load(loader, this.textures).catch(e => console.warn('no plants yet:', String(e))), this.car.load(loader)]); }
+  async load(loader: Loader) { this.film = await FilmPost.create(this.gpu.device, loader.base, this.gpu.canvasFormat).catch(e => { console.warn('no film look:', String(e)); return null; }); this.ambient = await loadAmbient(this.gpu, loader, this.textures); this.bindFrame(); await Promise.all([ROAD.folder && !ROAD.light?.far ? null : loader.bytes('sky/horizon.avif').then(b => this.textures.image(b, { kind: 'color', label: 'horizon' })).then(t => this.seeFar(t)).catch(e => console.warn('no mountains:', String(e))), this.scatter.load(loader, this.textures).catch(e => console.warn('no plants yet:', String(e))), this.car.load(loader)]); }
+  /** Mountains around open country, one photograph for the pass `sky`; the white dot stands for none. A road of its own has its mountains in its sky. */
+  private seeFar(t: GPUTexture) { this.farGroup = this.gpu.device.createBindGroup({ layout: this.farLayout, label: 'horizon', entries: [{ binding: 0, resource: t.createView() }] }); }
+  private farLayout!: GPUBindGroupLayout; private farGroup!: GPUBindGroup;
   bindFrame() {
     const a = this.ambient, v = (t: GPUTexture, dimension?: GPUTextureViewDimension) => t.createView(dimension ? { dimension } : {});
     this.group = this.gpu.device.createBindGroup({ layout: this.frameLayout, label: 'frame', entries: [{ binding: 0, resource: { buffer: this.frameBuf } }, { binding: 1, resource: { buffer: this.viewBuf, size: VIEW_BYTES } }, { binding: 2, resource: this.samplers[0] }, { binding: 3, resource: this.samplers[1] }, { binding: 4, resource: this.samplers[2] }, { binding: 5, resource: v(this.noise) }, { binding: 6, resource: v(this.sunMap, '2d-array') }, { binding: 7, resource: { buffer: this.sunBuf } }, { binding: 8, resource: v(this.sunBaked.volume, '3d') }, { binding: 9, resource: v(this.sunBaked.ground) }, { binding: 15, resource: v(this.sunBaked.height) }, { binding: 10, resource: { buffer: a.params } }, { binding: 11, resource: v(a.volume) }, { binding: 12, resource: v(a.open) }, { binding: 13, resource: v(a.sky) }, { binding: 14, resource: v(a.ground) }] });
@@ -76,7 +82,8 @@ export class Renderer {
   prepare(i: FrameInput) {
     this.input = i; if (i.cut) this.reset = true;
     const f = this.frameData, q = this.gpu.queue, n = this.frame++, j = n % 16 + 1, jx = halton(j, 2) - .5, jy = halton(j, 3) - .5, c = i.car;
-    f.set([...i.sunDir, i.sun, ...i.sunColor, i.sky, c[12], c[13], c[14], i.time, c[0], c[1], c[2], i.rain, c[4], c[5], c[6], 1, c[8], c[9], c[10], i.fog, ...i.road, ...i.wind, 0, i.sd[0], i.sd[1], i.speed, i.dt, i.lamps?.head ?? 0, i.lamps?.aux ?? 0, (i.state?.brake ?? 0) > .04 ? 1 : 0, i.lamps?.tail ?? 0]); this.frameU32[31] = n; q.writeBuffer(this.frameBuf, 0, f);
+    this.scatter.trees(i.trees ?? null);
+    f.set([...i.sunDir, i.sun, ...i.sunColor, i.sky, c[12], c[13], c[14], i.time, c[0], c[1], c[2], i.rain, c[4], c[5], c[6], i.back ? -1 : 1, c[8], c[9], c[10], i.fog, ...i.road, ...i.wind, 0, i.sd[0], i.sd[1], i.speed, i.dt, i.lamps?.head ?? 0, i.lamps?.aux ?? 0, (i.state?.brake ?? 0) > .04 ? 1 : 0, i.lamps?.tail ?? 0, ...(i.cover ?? NOTHING), ...(i.land ?? NOTHING), ...(i.soil ?? NOTHING), ...(i.wood ?? NOTHING)]); this.frameU32[31] = n; q.writeBuffer(this.frameBuf, 0, f);
     const v = this.main.data; for (const p of this.parts) p.prepare?.(i); v.set(i.camera, { tanX: i.tanX, tanY: i.tanY, near: i.near ?? .08 }, this.rw, this.rh, jx, jy, 0, i.lodScale); if (v.jumped) this.reset = true; this.writeView(this.main.slot);
     if (this.ambient.haze !== (i.haze ?? .8)) { this.ambient.haze = i.haze ?? .8; q.writeBuffer(this.ambient.params, 7 * 16 + 12, new Float32Array([this.ambient.haze])); }
   }
@@ -108,7 +115,7 @@ export class Renderer {
   encodeView(enc: GPUCommandEncoder, w: WorldView, color: GPUTextureView | null, depth: GPUTextureView, sky = true) {
     const off = [w.slot * VIEW_BYTES]; for (const q of this.parts) q.cull?.(enc, w);
     const p = enc.beginRenderPass({ label: w.name, colorAttachments: color ? [{ view: color, loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 0] }] : [], depthStencilAttachment: { view: depth, depthLoadOp: 'clear', depthClearValue: 0, depthStoreOp: 'store' }, timestampWrites: this.timer.pass(w.name) });
-    for (const q of this.parts) { p.setBindGroup(0, this.group, off); q.draw(p, w); } if (color && sky) { p.setPipeline(this.pipes.sky); p.setBindGroup(0, this.group, off); p.draw(3); } for (const q of this.parts) if (q.late) { p.setBindGroup(0, this.group, off); q.late(p, w); } p.end();
+    for (const q of this.parts) { p.setBindGroup(0, this.group, off); q.draw(p, w); } if (color && sky) { p.setPipeline(this.pipes.sky); p.setBindGroup(0, this.group, off); p.setBindGroup(1, this.farGroup); p.draw(3); } for (const q of this.parts) if (q.late) { p.setBindGroup(0, this.group, off); q.late(p, w); } p.end();
   }
   private plants(): WorldPart {
     const S = this.scatter, made = new Map<WorldView, GPUBindGroup>(); return { name: 'plants',
@@ -125,7 +132,7 @@ export class Renderer {
     // resolve over time, blur along the motion
     const a = this.frame & 1, step = mat4.create(), inv = mat4.create(); mat4.invert(inv, i.car); mat4.mul(step, this.carPrev, inv);
     // relative to the cameras: prev = step * (rel + cam) - camPrev
-    const cam = view.pos, f = new Float32Array(24); f[0] = this.reset ? 1 : 0; f[1] = this.opt.scale < .95 ? 1.6 : 2.4; f[2] = this.opt.width; f[3] = this.opt.height; f.set(step, 4); for (let k = 0; k < 3; k++) f[16 + k] = step[k] * cam[0] + step[4 + k] * cam[1] + step[8 + k] * cam[2] + step[12 + k] - (cam[k] - view.f[68 + k]); this.gpu.queue.writeBuffer(this.taaBuf, 0, f); mat4.copy(this.carPrev, i.car); this.reset = false;
+    const cam = view.pos, f = new Float32Array(36); f[0] = this.reset ? 1 : 0; f[1] = this.opt.scale < .95 ? 1.6 : 2.4; f[2] = this.opt.width; f[3] = this.opt.height; f.set(step, 4); for (let k = 0; k < 3; k++) f[16 + k] = step[k] * cam[0] + step[4 + k] * cam[1] + step[8 + k] * cam[2] + step[12 + k] - (cam[k] - view.f[68 + k]); if (i.state) for (let k = 0; k < 4; k++) { const q = i.state.wheels[k], x = k & 1 ? .78 : -.78, y = (k < 2 ? 1 : -1) * (1.23 + this.car.car.form[4]), z = .325 + Math.min(q.heave, .1); for (let c = 0; c < 3; c++) f[20 + k * 4 + c] = i.car[c] * x + i.car[4 + c] * y + i.car[8 + c] * z + i.car[12 + c] - cam[c]; f[23 + k * 4] = Math.abs(q.spinVel) * i.dt; } this.gpu.queue.writeBuffer(this.taaBuf, 0, f); mat4.copy(this.carPrev, i.car); this.reset = false;
     this.fullscreen(enc, 'taa', [v(t.hist[a]), v(t.motion)], this.bind('taa' + a, this.taaLayout, [v(t.fogged), v(t.depth), v(t.hist[1 - a]), this.taaBuf]));
     const sh = i.dt > 0 ? i.shutter / Math.max(i.dt, 1 / 240) : 0; this.gpu.queue.writeBuffer(this.mbBuf[0], 0, new Float32Array([sh, 9, 0, .12])); this.gpu.queue.writeBuffer(this.mbBuf[1], 0, new Float32Array([sh, 5, 1, .12]));
     this.fullscreen(enc, 'blur', [v(t.blurA)], this.bind('mb' + a, this.mbLayout, [v(t.hist[a]), v(t.motion), this.mbBuf[0]]), this.main.slot, 'clear', 'blur wide'); this.fullscreen(enc, 'blur', [v(t.world)], this.bind('mb2', this.mbLayout, [v(t.blurA), v(t.motion), this.mbBuf[1]]), this.main.slot, 'clear', 'blur fine');

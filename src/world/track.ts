@@ -33,7 +33,7 @@ export interface CentrePoint {
 export interface StagePoint { s: number; d: number }
 export interface Vec3 { x: number; y: number; z: number }
 /** What lies on the ground: standing water in metres, loose dirt 0…1, 0 = tarmac … 1 = soft ground, repair patch (> 0.5 = inside) */
-export interface SurfacePoint { water: number; dirt: number; soft: number; patch: number }
+export interface SurfacePoint { water: number; dirt: number; soft: number; patch: number; /** share of the friction that ice takes away; only Laid sets it */ ice?: number }
 
 export type SolidKind = 'fixed' | 'breaks' | 'bends';
 /** An upright cylinder. `kind`: fixed = stops a car; breaks = posts, boards, signs, fence (mass in kg); bends = bushes and young trees, drag only. */
@@ -67,6 +67,7 @@ export interface TrackMeta {
   sdmap: { x0: number; y0: number; step: number; w: number; h: number; sUnit: number; dUnit: number };
   solidTypes: string[]; solidInfo: { name: string; kind: SolidKind; mass: number }[];
   pools: Table; wash: Table; patches: Table; segments: Table; zones: Table;
+  /** arrow boards of a road made from a map: s, d, way for the driver (-1 left, 1 right), 1 = only for the stage driven the other way round */ arrows?: [number, number, number, number][];
 }
 interface Table { columns: string[]; rows: number[][] }
 export interface ShotMeta {

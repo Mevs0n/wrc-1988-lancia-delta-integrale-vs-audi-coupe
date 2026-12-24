@@ -10,7 +10,7 @@ struct PaneOut { @builtin(position) pos: vec4f, @location(0) p: vec3f, @location
 }
 
 /** Seen from outside: forest and sky in the glass, bent by the drops; the cabin shines through. */
-@vertex fn shell_vertex(@location(0) q: vec4f, @location(3) uv: vec2f) -> PaneOut { var o: PaneOut; o.p = PANE_LO + PANE_SIZE * q.xyz; o.rel = to_world(o.p - C.cam); o.pos = V.viewProj * vec4f(o.rel, 1); o.uv = uv; return o; }
+@vertex fn shell_vertex(@location(0) q: vec4f, @location(3) uv: vec2f) -> PaneOut { var o: PaneOut; o.p = PANE_LO + PANE_SIZE * q.xyz; if (C.formB.w > .5) { o.p = form(o.p, C.formA, C.formB); } o.rel = to_world(o.p - C.cam); o.pos = V.viewProj * vec4f(o.rel, 1); o.uv = uv; return o; }
 @fragment fn shell_fragment(i: PaneOut) -> @location(0) vec4f {
   let v = normalize(C.cam - i.p); let m = ws_plane(i.uv); let N = ws_n(m); let w = glass_water(i.uv); let n = normalize(N - ws_ex(m) * w.slope.x - ws_ey(m) * w.slope.y); if (dot(N, v) < 0) { return vec4f(0, 0, 0, .1); }
   let NoV = max(dot(n, v), .05); let f = fresnel1(.04, NoV) * 1.6; var c = outside_mirror(reflect(-v, n), .015 + .12 * w.mist) * sat(f + .03 * w.mist);

@@ -1,15 +1,15 @@
 # Application
 
-`src/app/`, `src/main.ts`: start, loading, the loop, speed control, test parameters. One loop does everything:
+`src/app/`, `src/main.ts`: start, loading, the loop, graphics, test parameters. One loop does everything:
 
 `input → Game.update(dt) → cameras, weather → FrameInput → Renderer.render → interface → sound`
 
 | File | What it does |
 |---|---|
-| `app.ts` | life of the page: load, warm up, measure, menu, drive, pause, finish, replay, faults |
+| `app.ts` | life of the page: load, warm up, menu, drive, pause, finish, replay, faults |
 | `scene.ts` | canvas, renderer and the parts that hook into it (`PARTS`); size of the picture |
 | `frame.ts` | state of the game → `FrameInput`: lens, sun, haze, wind, shutter, look, plane of the road |
-| `pace.ts` | how often a picture is drawn and how fine |
+| `pace.ts` | the four qualities, when a picture is drawn |
 | `files.ts` | downloads with real progress, lasting store of the browser |
 | `gate.ts` | pictures are decoded and compressed in turn, at most 67 million pixels at a time |
 | `guard.ts` | tries every part out before it stays |
@@ -20,8 +20,8 @@
 
 1. WebGPU first, then the download. Without WebGPU, without a graphics card, with a missing file or a lost driver a page of the interface says so in plain words.
 2. All files come side by side (8 at a time, first what is needed first). Every part of the picture is loaded and draws two small test pictures inside of error scopes. A broken part is taken out again with everything that it has hooked in, one line in the console names it (`<name> is broken and stays out`), the game goes on without it.
-3. Seven places of the stage are drawn behind the loading screen, so that no shader and no texture arrives while somebody drives. Until the measurement is over the picture has at most 1920 x 1080 pixels: the targets of a full Retina window would come on top of the peak of memory while loading.
-4. `App.calibrate()` measures three sizes of the picture and `Pace` learns the cost of this machine. As long as nobody has changed a setting, the preset follows from that too.
+3. Seven places of the stage are drawn behind the loading screen, so that no shader and no texture arrives while somebody drives. Until then the picture has at most 1920 x 1080 pixels: the targets of a full Retina window would come on top of the peak of memory while loading.
+4. Three pictures in full size, then the menu.
 
 ## The loop
 
@@ -30,15 +30,18 @@
 * In the pause the picture stays; it is drawn again only when something has changed. A hidden tab and a window without focus pause the drive.
 * Nothing is allocated per picture in `src/app/`.
 
-## Speed control (`pace.ts`)
+## Graphics (`pace.ts`)
 
-Time of a picture = `fixed + output · size² + world · (size · scale)²`. `size` is the size of the output / pixels of the window (changes only behind the loading screen, or when nothing else helps), `scale` the size of the world in front of the anti-aliasing (moves while driving, in steps of .05). `load` = measured / expected time: how heavy the place is and how busy the machine is.
+The player decides how fine the picture is. The game starts with **Ultra**, on every computer, and only *Settings → Graphics* changes that. Nothing measures the computer, nothing gets coarser when pictures come late, neither while driving nor between two runs, and nothing offers it.
 
-* The start measurement stands at the start line. The heaviest places (low sun) cost up to 1.3 times as much, so `size` is chosen for them with the smallest scale; the scale then uses what is left in the lighter places.
-* Too slow for .1–.35 s: the scale goes down to what fits. Enough room for 1.5–8 s: it goes up, large steps sooner than small ones. When the smallest scale is still too slow, `size` goes down, and only when the smallest size is too slow as well, every second refresh is used. 12 % of the time stay free.
-* Displays above 60 Hz: more than 60 pictures a second only when that costs hardly any sharpness.
-* Presets: `PRESETS` holds the limits of scale and size, coarseness of the plants, size of the mirror picture in the road, steps through the sun beams, shape of the car in its shadow.
-* Six seconds of slow pictures at the coarsest size on Windows with a graphics unit inside of the processor: a hint how to choose the real card.
+* Up to build fifteen the game judged the computer by itself, behind the loading screen and after every run. It took Ultra only when the start line ran at 100 pictures a second, so nearly everybody got less; one measurement on a card that was still asleep or on a busy computer made the picture coarse; and every road was judged on its own, so the same computer showed another quality from stage to stage. Do not bring it back.
+* `PRESETS` is all there is: `scale` = size of the world in front of the anti-aliasing / size of the output, `detail` (1 = everything, 0 = the simplest), coarseness of the plants, size of the mirror picture in the road, steps through the sun beams, shape of the car in its shadow.
+* The output has the pixels of the window, its longer side at most *Settings → Sharpness*.
+* `Scene.detail()` turns the number into coarser plants, missing small plants far away, less dust and rain, nearer borders between the shapes of people, fewer steps through the sunbeams, coarser plants in the mirror. Whatever is new and expensive gets its cheap end there, for those who choose Low or Medium: only numbers, never a new texture, pipeline or list of things. `?detail=0` holds it.
+* An old `tune: "auto"` in `localStorage['rally1988.settings']` counts as Ultra; `rally1988.speed` is not read any more.
+* Check before every publication: `node test/pace.test.ts`, and with the finished build behind `npm run preview` `node tools/graphics.mjs`: the game starts with Ultra and stays there on a computer that only does ten pictures a second.
+* Key O shows the numbers and the name of the card.
+* Six seconds under 45 pictures a second on Windows with a graphics unit inside of the processor: a hint how to choose the real card. It says nothing about the settings.
 
 ## Address of the page
 
@@ -47,7 +50,7 @@ Time of a picture = `fixed + output · size² + world · (size · scale)²`. `si
 | `film=1…560` | frame of the main shot: camera and car of the film, time stands still, 40 pictures, then `window.__ready` |
 | `shot=NAME&f=N` | the other shots: `front side wheel rear hairpin jump drone final` |
 | `mb=1` | motion blur; with `film=` the drive runs up to that frame |
-| `s=300` | car standing on the road at 300 m; `cam=cockpit bonnet chase trackside free` |
+| `s=300` | car standing on the road at 300 m; `cam=rear cockpit eyes bonnet chase trackside free` (`rear` = from the back seats, the start of a player; `eyes` = cockpit seen by the driver); `eye=x,y,z,tx,ty,tz` = another place and aim of the cockpit camera, metres in the car |
 | `auto=1` | the computer drives, starts at once (with `s=` from there) |
 | `keys=ArrowUp:0-9,KeyC:4` | scripted keys, seconds after the start |
 | `out=215&dist=6&up=1.6` | camera around the car: degrees, distance, height |
@@ -58,7 +61,7 @@ Time of a picture = `fixed + output · size² + world · (size · scale)²`. `si
 | `no=ground,props,sun,outside,probes,rain,fx,plants,car,film` | leaves parts out |
 | `car=FOLDER` | other data of the car |
 
-For tests: `__ready`, `__fail`, `__stats`, `__frames` (times of every picture), `__dump('world' | 'frame')` (linear picture, rgba16float as base64), `__regions(w)`, `__app`, `__R`. Pages with test parameters neither read nor write settings and best times.
+For tests: `__ready`, `__fail`, `__stats`, `__frames` (times of every picture), `__dump('world' | 'frame')` (linear picture, rgba16float as base64), `__regions(w)`, `__app`, `__R`. Pages with test parameters neither read nor write settings.
 
 ## Tools
 
@@ -71,12 +74,11 @@ All of them need the development server (or `BASE=` address of a build) and use 
 
 ## Build
 
-`npm run build` → `dist/`, works from any folder of a web server. `manifest.mjs` writes the list of the data files (size, fingerprint), cuts files above 20 MB into pieces of 16 MB (many hosts refuse more than 25 MB) and drops test data; `check_release.mjs` looks for things that must not be published. The page asks for `file?v=fingerprint` and keeps the files in the Cache API (`trollvei-84`): the second visit loads nothing but the list, old versions are removed. `npm run preview` shows the result.
+`npm run build` → `dist/`, works from any folder of a web server. `manifest.mjs` writes the list of the data files (size, fingerprint), cuts files above 20 MB into pieces of 16 MB (many hosts refuse more than 25 MB) and drops test data and the car of the original game (`OLD`); `check_release.mjs` looks for things that must not be published. The page asks for `file?v=fingerprint` and keeps the files in the Cache API (name in `src/app/files.ts`): the second visit loads nothing but the list, old versions are removed. `npm run preview` shows the result.
 
 ## Good to know
 
 * `SHUTTER` keeps the blur of the film per second of movement: 1/60 s in the car, 1/100 s outside, × setting, × slow motion.
 * Lens: 66° at 16 : 9 as in the film. The height stays, wide windows show more on both sides (up to 113°), tall ones more above and below.
 * Outside, the colours go from the shot in the air to the last shot of the film with the second sun; the exposure follows the metered light on one curve, for up to 4 stops.
-* Runs of the computer and of tests never count: `game.counts = false`, nothing is read from or written to the best times.
 * A new part of the picture: a class with `load(loader)` and hooks into the renderer, one line in `PARTS`.

@@ -3,10 +3,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { parsePack } from '../src/core/pack.ts';
+import { endsOf } from '../src/world/ends.ts';
+import { pathOn, ROADS, useRoad, type RoadId } from '../src/world/roads.ts';
 import { Track } from '../src/world/track.ts';
 
-const dir = path.join(import.meta.dirname, '../public/assets/stage/');
-export const loadTrack = async (): Promise<Track> => Track.from(parsePack(new Uint8Array(fs.readFileSync(dir + 'track.pack'))), parsePack(new Uint8Array(fs.readFileSync(dir + 'run.pack'))));
+const dir = path.join(import.meta.dirname, '../public/assets/'), read = (f: string) => parsePack(new Uint8Array(fs.readFileSync(dir + f)));
+/** The road that everything has to do with from now on; its Track must have been loaded with loadTrack. */
+export const onRoad = (id: RoadId) => endsOf(useRoad(id));
+export const loadTrack = async (id: RoadId = 'film'): Promise<Track> => { onRoad(id); return Track.from(read(pathOn(ROADS[id], 'stage/track.pack')), id === 'film' ? read('stage/run.pack') : undefined); };
 export const deg = (x: number) => x * 180 / Math.PI;
 /** number with n decimals in w characters */
 export const f = (x: number, n = 2, w = 7) => x.toFixed(n).padStart(w);

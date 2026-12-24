@@ -18,7 +18,8 @@ for (const [band, o] of Object.entries(meta)) {
   let mx = 0, my = 0; for (let i = 0; i < n; i++) { mx += pos[3 * i] / n; my += pos[3 * i + 1] / n; } const P = new Float32Array(pos.length); for (let i = 0; i < n; i++) { P[3 * i] = pos[3 * i] - mx; P[3 * i + 1] = pos[3 * i + 1] - my; P[3 * i + 2] = pos[3 * i + 2]; }
   const at = new Float32Array(n * K); for (let i = 0; i < n; i++) { at.set(nrm.subarray(3 * i, 3 * i + 3), K * i); at.set(mask.subarray(6 * i, 6 * i + 6), K * i + 3); }
   const simp = (t, err, lock) => S.simplifyWithAttributes(t, P, 3, at, K, w, lock, 3, err, ['ErrorAbsolute', 'Sparse']);
-  const mid = (t, i) => (sd[2 * t[i]] + sd[2 * t[i + 1]] + sd[2 * t[i + 2]]) / 3;
+  // over the line where the nearest place of the road jumps the mean would lie somewhere else on the stage: there the middle one of the three
+  const mid = (t, i) => { const a = sd[2 * t[i]], b = sd[2 * t[i + 1]], c = sd[2 * t[i + 2]]; return Math.max(a, b, c) - Math.min(a, b, c) > o.jump ? Math.max(Math.min(a, b), Math.min(Math.max(a, b), c)) : (a + b + c) / 3; };
   /** Long meshes in pieces of 100 m (the simplifier works with 32 bit numbers relative to the size of the mesh), twice with shifted cuts, so that no cut stays visible. */
   const simpLong = (t, err, lock) => { for (const shift of [0, 50]) { const seg = new Map(), own = new Int32Array(n).fill(-1), l = lock.slice(); for (let i = 0; i < t.length; i += 3) { const b = Math.floor((mid(t, i) + shift) / 100); let q = seg.get(b); if (!q) seg.set(b, q = []); q.push(t[i], t[i + 1], t[i + 2]); for (let k = 0; k < 3; k++) { const v = t[i + k]; if (own[v] >= 0 && own[v] !== b) l[v] = 1; own[v] = b; } } const out = []; let c = 0; for (const q of seg.values()) { const r = simp(new Uint32Array(q), err, l)[0]; out.push(r); c += r.length; } t = new Uint32Array(c); c = 0; for (const r of out) { t.set(r, c); c += r.length; } } return t; };
   // level 0, side by side

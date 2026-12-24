@@ -20,6 +20,8 @@ There is no pipeline and no asset: everything is worked out from a few numbers o
 The sky is closed, so the shadow of the car is soft and has no direction. `beside_shade(p)` (p in car space) treats the car as a plate above the ground, plus four tyres that touch it: the share of the sky that they hide has a closed form. It gets softer and weaker when a wheel or the body lifts off.
 The ground shader calls `beside_sky(rel)` and multiplies its soft light with it. As long as the text of the ground does not contain that call, `outside.ts` darkens the finished picture instead. The pixels of the car are left out by their place in car space, not by a mask. A wet road at a flat angle shows mostly what it mirrors, therefore the pass takes back a part of the shade there.
 
+`beside_mirror(rel, r, soft)` gives the image of the car in the wet road and in puddles: two boxes, body and cabin, whose edges blur with the roughness of the film and the distance. Bright flank, dark sill, tyres and panes; one grey for all cars, the colour of the paint is not known to the ground. `shade_ground()` puts it in place of the sky and the wood that the ray would have met.
+
 ## Lamps
 
 - `F.lamps` = head lamps, lamp pod, brake lamps, tail lamps, 0 to 1.
@@ -41,8 +43,12 @@ A strip of 12 x 102.4 m that repeats along the stage (384 x 1024, rgba16float). 
 | --- | --- | --- |
 | r | share of the water that is pushed away | 1.6 s |
 | g | foam | .55 s |
-| b | scraped: rubber on tarmac, torn earth beside it | 40 s |
+| b | pressed and scraped: up to .45 a tyre that rolled over loose ground, up to 1 rubber on tarmac or torn earth | stays, until the strip repeats |
 | a | water pushed onto both borders of the mark | .9 s |
+
+On a stage that is driven the other way round (`Frame.way` = -1, `FrameInput.back`) the strip runs along -s, so the tracks always lie behind the car.
+
+`tyre_print()` turns channel b into a print in gravel, mud, snow and on the verge (road.wgsl, land.wgsl): darker pressed ground, a slope at both borders, loose stones beside it, single slanting blocks of the tread near the camera, and torn ground where the tyre slipped. `give` says how much the ground gives way: 1 in mud, snow and rain, .74 to .95 in patches on dry gravel; frozen ground takes about half of the relief. `kept` says how much of the tread can still be read: on dry gravel only in places, elsewhere the ground is just pressed smooth; in mud and snow it comes and goes. `melt` is 1 on mud stages: the blocks get soft edges and uneven depths and run together with the distance behind the car. In mud and heavy rain water stands in parts of the print (`stands` in road.wgsl). Water on mud is thick with earth (`thickw`): brown, hiding what lies below, with a weaker mirror. The tread is an estimate after descriptions of gravel tyres, not copied from a photo. It costs two more reads of the strip per pixel, none further than 90 m behind the car or more than 5.9 m from the centre line.
 
 The ground reads it with `tyre_tracks(vec2f(d, s))` and lowers its water level by it. So a track on damp tarmac looks dull and dark, and in a deep puddle it only breaks the mirror. A tyre that goes sideways leaves a wider mark. The strip forgets everything when the car jumps to another place.
 

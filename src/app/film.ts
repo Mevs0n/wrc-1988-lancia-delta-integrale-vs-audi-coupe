@@ -12,7 +12,7 @@ const RAD = Math.PI / 180, clamp = (x: number, a: number, b: number) => x < a ? 
 export class FilmMoment implements Moment {
   readonly car: CarState = newCarState(); readonly events = []; readonly weather = newWeather(); readonly view = { mode: 'cockpit' as Moment['view']['mode'], matrix: mat4.create(), fov: 66, inCar: mat4.create() as Float64Array | null, car: mat4.create(), cut: true, shot: '' };
   /** for the display on the steering wheel */
-  readonly hud: HudState = { phase: 'drive', countdown: 0, time: 0, penalties: 0, speed: 0, gear: 5, rpm: 0, progress: 0, toGo: 0, splits: [], best: null, note: null, wrongWay: false, offRoad: false, result: null, fps: 30 };
+  readonly hud: HudState = { phase: 'drive', countdown: 0, time: 0, penalties: 0, speed: 0, gear: 5, rpm: 0, progress: 0, toGo: 0, splits: [], best: null, note: null, blind: false, whole: false, wrongWay: false, offRoad: false, result: null, fps: 30 };
   readonly shot: ShotMeta; private r = runPoint(); private shifts: { t: number; up: boolean }[] = [];
 
   constructor(private track: Track, readonly name = 'hero') {

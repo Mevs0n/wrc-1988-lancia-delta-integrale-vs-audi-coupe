@@ -1,6 +1,6 @@
 // Plants, trees, stones: instanced geometry with colours in the vertices, light per vertex (the triangles are as small as pixels).
 struct Inst { x: f32, y: f32, z: f32, w: u32 }
-struct Variant { lo: vec3f, radius: f32, size: vec3f, height: f32, until: vec4f, first: vec4u, count: vec4u, misc: vec4f, tint0: vec3f, thin: f32, tint1: vec3f, pad: f32, bright: vec2f, first4: u32, count4: u32 }
+struct Variant { lo: vec3f, radius: f32, size: vec3f, height: f32, until: vec4f, first: vec4u, count: vec4u, misc: vec4f, tint0: vec3f, thin: f32, tint1: vec3f, grows: f32, bright: vec2f, first4: u32, count4: u32 }
 @group(1) @binding(0) var<storage, read> inst: array<Inst>;
 @group(1) @binding(1) var<storage, read> list: array<u32>;
 @group(1) @binding(2) var<storage, read> variants: array<Variant>;
@@ -18,15 +18,22 @@ struct Placed { world: vec3f, rel: vec3f, normal: vec3f, sd: vec2f, height: f32,
 
 /** Every plant is a little different, like in the film: tint and brightness. */
 fn vary(id: u32, T: Variant) -> vec3f { return mix(T.tint0, T.tint1, hash1(id * 3u + 2u)) * mix(T.bright.x, T.bright.y, hash1(id * 3u + 1u)); }
+/** Trees of open country are low and broad (the same in pipeline/sun/high.cpp). */
+fn squat(height: f32) -> vec3f { return mix(vec3f(1), vec3f(1.5, 1.5, .5), F.wood.y * f32(height > 6)); }
 fn turn_z(p: vec3f, cs: vec2f) -> vec3f { return vec3f(p.x * cs.x - p.y * cs.y, p.x * cs.y + p.y * cs.x, p.z); }
 
+/** Tilt of a plant about its x and y in rad. A negative step: the four bits hold the root of the angle (Scatter.lean). */
+fn tilt_of(w: u32, step: f32) -> vec2f { let t = vec2f(f32((w >> 16u) & 15u), f32((w >> 20u) & 15u)) - 8; return select(t * step, t * abs(t) * -step, step < 0); }
 fn place(v: VegIn) -> Placed {
   var o: Placed; let id = list[v.at]; let I = inst[id]; let vi = I.w >> 24u; let T = variants[vi]; o.id = id; o.variant = vi;
-  let a = f32(I.w & 255u) * (2 * PI / 256); let cs = vec2f(cos(a), sin(a)); var scale = f32((I.w >> 8u) & 255u) * .01; let tilt = (vec2f(f32((I.w >> 16u) & 15u), f32((I.w >> 20u) & 15u)) - 8) * T.misc.w;
+  let a = f32(I.w & 255u) * (2 * PI / 256); let cs = vec2f(cos(a), sin(a)); var scale = f32((I.w >> 8u) & 255u) * .01; let tilt = tilt_of(I.w, T.misc.w);
   let foot = vec3f(I.x, I.y, I.z); let away = distance(foot.xy, V.cam.xy);
   scale *= 1 - smoothstep(T.misc.y * .82, T.misc.y, away) * f32(T.misc.y < 200);            // small plants shrink away at their largest distance instead of popping
   if (T.thin > 0 && away > T.thin) { let gone = T.thin / max(hash1(id * 5u + 3u), 1e-3); scale *= 1.07 * sqrt(away / T.thin) * (1 - smoothstep(gone * .86, gone, away)); }   // the ones that stay grow, the ones that go shrink
-  var p = (T.lo + T.size * v.pos.xyz) * scale; var n = oct_decode(v.nrm);
+  var p = (T.lo + T.size * v.pos.xyz) * scale; if (T.grows == 1 || T.grows == 4) { p *= squat(T.height); } var n = oct_decode(v.nrm);
+  if (T.height > 5) {          // no trunk is a post: it bends a hand's breadth to and fro, crown and all, and spreads into roots at its foot
+    let h = hash1(id * 17u + 5u) * 2 * PI; let r = length(p.xy); if (r < .45 && p.z < 1.2) { let f = exp(-4.5 * max(p.z, 0)); p = vec3f(p.xy * (1 + f * (.22 + .30 * (1 + cos(5 * atan2(p.y, p.x) + h)))), p.z); }
+    p += vec3f(sin(p.z * .62 + h) - sin(h), sin(p.z * .47 + h * 1.7) - sin(h * 1.7), 0) * .085 * sat(p.z * .25); }
   let cx = cos(tilt.x); let sx = sin(tilt.x); let cy = cos(tilt.y); let sy = sin(tilt.y);
   p = vec3f(p.x, p.y * cx - p.z * sx, p.y * sx + p.z * cx); p = vec3f(p.x * cy + p.z * sy, p.y, -p.x * sy + p.z * cy); n = vec3f(n.x, n.y * cx - n.z * sx, n.y * sx + n.z * cx); n = vec3f(n.x * cy + n.z * sy, n.y, -n.x * sy + n.z * cy);
   p = turn_z(p, cs); n = turn_z(n, cs);

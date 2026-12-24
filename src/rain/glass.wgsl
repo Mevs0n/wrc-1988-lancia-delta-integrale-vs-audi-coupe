@@ -86,10 +86,12 @@ fn glass_shade(uv: vec2f, dir: vec3f, screen: vec2f, mirror: vec3f, sun: f32) ->
   if (film > 0.02) { let k = film * 0.012; dry = mix(dry, gw_look(p, normalize(d + (ws_ex(m) - d * dot(ws_ex(m), d)) * k * (grime.b - 0.5) * 2.0), 0.004), min(film, 1.0) * 0.5); }
   var sum = dry;
   if (textureSampleLevel(waterTex, glassSmp, t, 3.0).w > 0.00001) {
+    // the blade never reaches the foot of the wiper: drops pile up there and broke arm and nut behind them into black and white crumbs
+    let foot = mix(0.15, 1.0, smoothstep(90.0, 210.0, length(ws_sweep(m))));
     // the lens is sharp far away, the pane is near: every drop is softened over a small disc, its size belongs to the picture, not to the pixels
-    let o = max(GU.size.x * GLASS_SOFT, 0.35) / GU.size.xy; let a = screen - o; let b = screen + o; let l = (textureSampleLevel(dropLight, glassSmp, a, 0.0) + textureSampleLevel(dropLight, glassSmp, b, 0.0) + textureSampleLevel(dropLight, glassSmp, vec2f(a.x, b.y), 0.0) + textureSampleLevel(dropLight, glassSmp, vec2f(b.x, a.y), 0.0)) * 0.25;
+    let o = max(GU.size.x * GLASS_SOFT, 0.35) / GU.size.xy; let a = screen - o; let b = screen + o; let l = (textureSampleLevel(dropLight, glassSmp, a, 0.0) + textureSampleLevel(dropLight, glassSmp, b, 0.0) + textureSampleLevel(dropLight, glassSmp, vec2f(a.x, b.y), 0.0) + textureSampleLevel(dropLight, glassSmp, vec2f(b.x, a.y), 0.0)) * (0.25 * foot);
     sum = dry * (1.0 - l.a) + l.rgb;
-    if (sun > 0.0) { sum += GU.sunColor * (sun * 0.25 * (textureSampleLevel(dropSun, glassSmp, a, 0.0).r + textureSampleLevel(dropSun, glassSmp, b, 0.0).r + textureSampleLevel(dropSun, glassSmp, vec2f(a.x, b.y), 0.0).r + textureSampleLevel(dropSun, glassSmp, vec2f(b.x, a.y), 0.0).r)); }
+    if (sun > 0.0) { sum += GU.sunColor * (sun * 0.25 * foot * (textureSampleLevel(dropSun, glassSmp, a, 0.0).r + textureSampleLevel(dropSun, glassSmp, b, 0.0).r + textureSampleLevel(dropSun, glassSmp, vec2f(a.x, b.y), 0.0).r + textureSampleLevel(dropSun, glassSmp, vec2f(b.x, a.y), 0.0).r)); }
   }
   return sum * GLASS_TINT * (1.0 - refl) + mirror * refl;
 }

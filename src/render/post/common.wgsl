@@ -9,7 +9,7 @@ struct Film {
   place: vec4f,             // position 0..1 in the picture -> position 0..1 in the small picture with its border: scale, offset
   dodge: vec4f,             // open, from, max, clarity
   glare: vec4f,             // share of the light that stays sharp, halation, flare, ghosts
-  hot: vec4f,               // brightness above which the lens flares, pixels of the small picture per pixel of a 640 wide one, windows count, free
+  hot: vec4f,               // brightness above which the lens flares, pixels of the small picture per pixel of a 640 wide one, windows count, tone of the print that becomes black
   sun: vec4f,               // place in the small picture, visible share, radius
   sunLight: vec4f,          // radiance of its disc
   frame: vec4f,             // vignette, soft corners, sharpening, lateral colour

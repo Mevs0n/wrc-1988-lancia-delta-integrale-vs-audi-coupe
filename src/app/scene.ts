@@ -5,7 +5,7 @@ import type { Gpu } from '../core/gpu';
 import type { Loader } from '../core/loader';
 import { Renderer } from '../render/renderer';
 import type { FrameInput } from '../render/parts';
-import { DashDisplay } from '../ui';
+import { DashDisplay, type Dials } from '../ui';
 import type { Track } from '../world/track';
 import { FilmMoment } from './film';
 import { FrameBuilder, type Moment, type Overrides } from './frame';
@@ -19,6 +19,7 @@ interface Part { name: string; title: string; load: () => Promise<any>; cls: str
 const PARTS: Part[] = [
   { name: 'ground', title: 'Road', load: () => import('../render/ground'), cls: 'Ground', weight: 3 },
   { name: 'props', title: 'Land', load: () => import('../render/props'), cls: 'Props', weight: 1 },
+  { name: 'people', title: 'People', load: () => import('../render/people'), cls: 'People', weight: 1 },
   { name: 'sun', title: 'Sun', load: () => import('../render/sun'), cls: 'Sun', weight: 2, sun: true },
   { name: 'outside', title: 'Car', load: () => import('../render/outside'), cls: 'Outside', weight: 1 },
   { name: 'probes', title: 'Reflections', load: () => import('../render/probes'), cls: 'Probes', weight: 1 },
@@ -28,9 +29,11 @@ const PARTS: Part[] = [
 
 /** Pixels of all pictures of the car, the plants and the light, for the progress. */
 const LIGHT = 370e6;
+/** Plants whose radius / distance is smaller are left out, with all details (see Renderer). */
+const SMALL = .0011;
 
 export class Scene {
-  readonly R: Renderer; readonly frame: FrameBuilder; readonly dash = new DashDisplay(); private context: GPUCanvasContext;
+  readonly R: Renderer; readonly frame: FrameBuilder; /** what the screen behind the wheel shows: the display of the film's car, or the dials of a car of the eighties */ dash: DashDisplay | Dials = new DashDisplay(); private context: GPUCanvasContext;
   /** pixels of the canvas; shape of the window */
   width = 0; height = 0; aspect = 16 / 9; private wantW = 0; private wantH = 0; private wantAt = 0; private box: ResizeObserver | null = null; private device = [0, 0];
   /** the parts by name; parts that were taken out because they are broken or missing */
@@ -67,11 +70,20 @@ export class Scene {
   }
 
   // ---------------------------------------------------------------- picture
-  private lod = 1;
+  private lod = 1; private beams = 12; private detailed = -1;
   /** How fine everything is that does not belong to the size of the picture. */
   quality(q: Preset) {
-    this.lod = q.lod; const p = this.parts.get('probes')?.options, b = this.parts.get('sun')?.beams; if (p) { p.mirrorScale = q.mirror; p.lod = q.mirrorLod; } if (b) b.steps = q.beams; this.R.car.options.shadowLod = q.shadowLod;
+    this.lod = q.lod; const p = this.parts.get('probes')?.options, b = this.parts.get('sun')?.beams; if (p) { p.mirrorScale = q.mirror; p.lod = q.mirrorLod; } if (b) b.steps = this.beams = q.beams; this.R.car.options.shadowLod = q.shadowLod; this.detailed = -1;
   }
+  /** How much there is to draw, 0 … 1 (Preset.detail in pace.ts). Everything here may change from one picture to the next: numbers for the choice of shapes, no new pictures and no new shaders. */
+  detail(d: number) {
+    if (d === this.detailed) return; this.detailed = d; const a = 1 - d, part = (n: string) => this.parts.get(n), plants = this.R.main.scatter, b = part('sun')?.beams, p = part('probes')?.options, f = part('people')?.folk?.options;
+    this.coarse = 1 + .8 * a; if (plants) plants.o.minSize = SMALL * (1 + 2 * a); if (b) b.steps = Math.max(6, Math.round(this.beams * (1 - .4 * a))); if (p) p.lodMirror = 4 + 4 * a;
+    const c = this.R.car.options; c.thin = this.thin || d < (c.thin ? .8 : .6);                                 // the two shapes differ by a hair, but never back and forth
+    if (f) { f.near = 8 - 5 * a; f.middle = 26 - 12 * a; }
+  }
+  /** thin=1: the thinner cabin at all times */ thin = false;
+  private coarse = 1;
   /** The picture follows the size of the window; size and scale: see pace.ts. While somebody pulls at the window the old one is stretched. Returns true when the size has changed. */
   fit(maxPixels: number, size: number, scale: number, now: number): boolean {
     const c = this.canvas, cw = c.clientWidth || 1, ch = c.clientHeight || 1, dpr = devicePixelRatio || 1; this.aspect = this.fixed.w && this.fixed.h ? this.fixed.w / this.fixed.h : cw / ch;
@@ -84,7 +96,7 @@ export class Scene {
   /** One picture. */
   draw(g: Moment, hud: HudState, st: Settings, time: number, dt: number, calm = false): FrameInput {
     if (this.dash.draw(g.car, hud) || this.stale) { this.R.car.setScreen(this.dash.canvas); this.stale = false; }
-    const i = this.frame.build(g, st, time, dt, this.aspect, this.lod, calm); this.R.render(i, this.context.getCurrentTexture().createView()); return i;
+    const i = this.frame.build(g, st, time, dt, this.aspect, this.lod * this.coarse, calm); this.R.render(i, this.context.getCurrentTexture().createView()); return i;
   }
   /** A new run or a jump of the car: the glass is as wet as it has to be there, the air behind the car is clear. */
   restart(g: Moment) { this.parts.get('rain')?.restart?.(g.weather.rain, g.car.speed); this.parts.get('fx')?.reset?.(); }

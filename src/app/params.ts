@@ -9,17 +9,21 @@
  *   ?keys=ArrowUp:0-9,KeyC:4        scripted keys: code : from - to, in seconds after the start
  *   …&out=215&dist=6&up=1.6         a camera outside: degrees around the car, distance, height
  */
+import { CAR_IDS } from '../physics/params';
+import type { CarId } from '../types';
 import type { CameraMode, Quality } from '../types';
 
 export interface Params {
+  /** thin=1: the thinner shape of the cabin, as weak computers get it */ thin: boolean;
+  /** eye=x,y,z,tx,ty,tz: place of the camera in the cabin and the point it looks at, in metres of the car (pictures of the inside) */ eye: number[] | null;
   /** frame of the film, 1 …, or null = game */
   film: number | null; shot: string;
   /** place on the stage where the car is put */
-  s: number | null; auto: boolean; keys: string | null; cam: CameraMode | null;
+  s: number | null; auto: boolean; keys: string | null; cam: CameraMode | null; /** cam=eyes: the cockpit with the eyes of the driver */ eyes: boolean; /** cam=rear: the cockpit from the back seats */ rear: boolean;
   /** 0 = no interface; 'skip' goes past the menu */
   ui: boolean; stats: boolean; audio: boolean;
   /** size of the picture in pixels (else that of the window), size of the world picture in front of the anti-aliasing / size of the output (else dynamic) */
-  w: number | null; h: number | null; scale: number | null;
+  w: number | null; h: number | null; scale: number | null; /** how much there is to draw, 0 … 1 (else dynamic) */ detail: number | null;
   quality: Quality | null;
   /** strength of the sun, rain, fog, motion blur, coarseness of the plants instead of the values of the stage */
   sun: number | null; rain: number | null; fog: number | null; mb: number | null; lod: number | null; grain: number | null;
@@ -33,6 +37,8 @@ export interface Params {
   no: string[];
   /** a camera outside: degrees around the car (0 = in front of it), metres from it, metres above the road */
   out: number | null; dist: number; up: number;
+  /** which car, instead of the one in the settings */
+  drive: CarId | null;
   /** another folder with the data of the car */
   car: string | null;
   /** true when the page is driven by a test: starts without a click, tells the numbers of every frame */
@@ -46,7 +52,7 @@ export function readParams(search = location.search): Params {
   const pick = <T extends string>(k: string, list: readonly T[]) => list.includes(q.get(k) as T) ? q.get(k) as T : null;
   const film = num('film') ?? (q.has('shot') ? num('f') ?? 1 : null), still = film !== null, drives = on('auto', false) || q.has('keys') || q.has('s');
   return {
-    film, shot: q.get('shot') ?? 'hero', s: num('s'), auto: on('auto', false), keys: q.get('keys'), cam: pick('cam', CAMS), ui: on('ui', !still), stats: on('stats', false), audio: on('audio', !still), w: num('w'), h: num('h'), scale: num('scale') ?? (still ? 1 : null), quality: pick('quality', QUALITIES),
-    sun: num('sun'), rain: num('rain'), fog: num('fog'), mb: num('mb'), lod: num('lod'), grain: num('grain'), frames: num('frames') ?? (still ? 40 : 60), live: on('live', false), step: num('step'), hz: num('hz'), out: num('out'), dist: num('dist') ?? 6, up: num('up') ?? 1.6, car: q.get('car'), no: (q.get('no') ?? '').split(',').filter(Boolean), test: still || drives || q.has('step') || on('test', false),
+    thin: on('thin', false), eye: q.get('eye')?.split(',').map(Number) ?? null, film, shot: q.get('shot') ?? 'hero', s: num('s'), auto: on('auto', false), keys: q.get('keys'), cam: q.get('cam') === 'eyes' || q.get('cam') === 'rear' ? 'cockpit' : pick('cam', CAMS), eyes: q.get('cam') === 'eyes', rear: q.get('cam') === 'rear' || (!q.has('cam') && !film), ui: on('ui', !still), stats: on('stats', false), audio: on('audio', !still), w: num('w'), h: num('h'), scale: num('scale') ?? (still ? 1 : null), detail: num('detail') ?? (still ? 1 : null), quality: pick('quality', QUALITIES),
+    sun: num('sun'), rain: num('rain'), fog: num('fog'), mb: num('mb'), lod: num('lod'), grain: num('grain'), frames: num('frames') ?? (still ? 40 : 60), live: on('live', false), step: num('step'), hz: num('hz'), out: num('out'), dist: num('dist') ?? 6, up: num('up') ?? 1.6, car: q.get('car'), drive: CAR_IDS.find(c => c === q.get('drive')) ?? null, no: (q.get('no') ?? '').split(',').filter(Boolean), test: still || drives || q.has('step') || on('test', false),
   };
 }

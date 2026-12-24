@@ -1,7 +1,150 @@
-Trollvei 84
-===========
-Code: MIT. Models, textures, sound data, pictures: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
-Scans of bark, stone, forest floor and the sky: Poly Haven, https://polyhaven.com, CC0. Thank you!
+WRC 1988 - Lancia Delta Integrale vs. Audi Coupe
+================================================
+Based on Trollvei 84 (RallyBench) by @matthewabides, https://github.com/matthewthedude/rallybench
+Its code: MIT, the notice follows. Its models, textures, sound data and pictures: CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+Changed by Michal Madej: cars, roads, championship, spectators, colours, interface and name. Not connected with or approved by the author of Trollvei 84.
+
+MIT License
+
+Copyright (c) 2026 @matthewabides (https://x.com/matthewabides)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+----------------------------------------------------------------
+
+Typefaces of the interface, reduced to the letters the game writes:
+Archivo, Copyright 2020 The Archivo Project Authors (https://github.com/Omnibus-Type/Archivo)
+Doto, Copyright 2024 The Doto Project Authors (https://github.com/oliverlalan/Doto)
+
+This Font Software is licensed under the SIL Open Font License, Version 1.1.
+This license is copied below, and is also available with a FAQ at:
+http://scripts.sil.org/OFL
+
+
+-----------------------------------------------------------
+SIL OPEN FONT LICENSE Version 1.1 - 26 February 2007
+-----------------------------------------------------------
+
+PREAMBLE
+The goals of the Open Font License (OFL) are to stimulate worldwide
+development of collaborative font projects, to support the font creation
+efforts of academic and linguistic communities, and to provide a free and
+open framework in which fonts may be shared and improved in partnership
+with others.
+
+The OFL allows the licensed fonts to be used, studied, modified and
+redistributed freely as long as they are not sold by themselves. The
+fonts, including any derivative works, can be bundled, embedded,
+redistributed and/or sold with any software provided that any reserved
+names are not used by derivative works. The fonts and derivatives,
+however, cannot be released under any other type of license. The
+requirement for fonts to remain under this license does not apply
+to any document created using the fonts or their derivatives.
+
+DEFINITIONS
+"Font Software" refers to the set of files released by the Copyright
+Holder(s) under this license and clearly marked as such. This may
+include source files, build scripts and documentation.
+
+"Reserved Font Name" refers to any names specified as such after the
+copyright statement(s).
+
+"Original Version" refers to the collection of Font Software components as
+distributed by the Copyright Holder(s).
+
+"Modified Version" refers to any derivative made by adding to, deleting,
+or substituting -- in part or in whole -- any of the components of the
+Original Version, by changing formats or by porting the Font Software to a
+new environment.
+
+"Author" refers to any designer, engineer, programmer, technical
+writer or other person who contributed to the Font Software.
+
+PERMISSION & CONDITIONS
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of the Font Software, to use, study, copy, merge, embed, modify,
+redistribute, and sell modified and unmodified copies of the Font
+Software, subject to the following conditions:
+
+1) Neither the Font Software nor any of its individual components,
+in Original or Modified Versions, may be sold by itself.
+
+2) Original or Modified Versions of the Font Software may be bundled,
+redistributed and/or sold with any software, provided that each copy
+contains the above copyright notice and this license. These can be
+included either as stand-alone text files, human-readable headers or
+in the appropriate machine-readable metadata fields within text or
+binary files as long as those fields can be easily viewed by the user.
+
+3) No Modified Version of the Font Software may use the Reserved Font
+Name(s) unless explicit written permission is granted by the corresponding
+Copyright Holder. This restriction only applies to the primary font name as
+presented to the users.
+
+4) The name(s) of the Copyright Holder(s) or the Author(s) of the Font
+Software shall not be used to promote, endorse or advertise any
+Modified Version, except to acknowledge the contribution(s) of the
+Copyright Holder(s) and the Author(s) or with their explicit written
+permission.
+
+5) The Font Software, modified or unmodified, in part or in whole,
+must be distributed entirely under this license, and must not be
+distributed under any other license. The requirement for fonts to
+remain under this license does not apply to any document created
+using the Font Software.
+
+TERMINATION
+This license becomes null and void if any of the above conditions are
+not met.
+
+DISCLAIMER
+THE FONT SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO ANY WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT
+OF COPYRIGHT, PATENT, TRADEMARK, OR OTHER RIGHT. IN NO EVENT SHALL THE
+COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY,
+INCLUDING ANY GENERAL, SPECIAL, INDIRECT, INCIDENTAL, OR CONSEQUENTIAL
+DAMAGES, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+FROM, OUT OF THE USE OR INABILITY TO USE THE FONT SOFTWARE OR FROM
+OTHER DEALINGS IN THE FONT SOFTWARE.
+
+----------------------------------------------------------------
+
+Scans of bark, stone, forest floor, leaves, needles and the sky: Poly Haven, https://polyhaven.com, CC0; the plants by Rob Tuytel and Rico Cilliers. Thank you!
+Lancia Delta: changed from "Lancia Delta HF Integrale Evo 2" by TARANTULA (@begemot.988888),
+  https://sketchfab.com/3d-models/free-lancia-delta-hf-integrale-evo-2-85614131e0dc4613a948472aaa935fc7, CC BY 4.0.
+  The road car of 1993 became the rally car of 1988: other grille, lamps, bonnet, wheels, ride height, paint and light, no roof wing, fewer triangles.
+Audi quattro and Audi Coupe Quattro: changed from "1980 Audi Ur Quattro" by Robert Doman (@RDoman),
+  https://sketchfab.com/3d-models/1980-audi-ur-quattro-b9ccdd8ddc154ee99ab153794042fd07, CC BY 4.0.
+  Other lamps, wheels, ride height, roll cage, paint and light, fewer triangles; the Coupe also with slimmer wings and black bumpers.
+BMW M3: changed from "[FREE] BMW M3 E30" by Martin Trafas,
+  https://sketchfab.com/3d-models/free-bmw-m3-e30-ac3c7013434e403e8faff87948caf422, CC BY 4.0.
+  Tyres, ride height, roll cage, roof vent, paint and light of the rally car of 1988, no seats, fewer triangles.
+Roads of the RAC Rally, the Rallye Sanremo, the Rallye Monte-Carlo, the Tour de Corse, the Acropolis Rally, the Rally Argentina, the 1000 Lakes Rally, the Rallye de Portugal, the Swedish Rally, the Olympus Rally, the Rally of New Zealand, the Safari Rally and the Rallye Côte d'Ivoire, smoothed and shortened:
+  course (c) OpenStreetMap contributors, Open Database License, https://www.openstreetmap.org/copyright, by way of the Overture Maps Foundation;
+  heights: Terrain Tiles on AWS; England: (c) Environment Agency copyright and/or database right 2015, all rights reserved;
+  Italy, France, Greece, Portugal and Sweden: produced using Copernicus data and information funded by the European Union - EU-DEM layers; GMTED2010 and SRTM courtesy of the U.S. Geological Survey;
+  Washington: United States 3DEP (formerly NED), GMTED2010 and SRTM courtesy of the U.S. Geological Survey;
+  New Zealand: sourced from the LINZ Data Service, CC BY 3.0 NZ;
+  Argentina, Kenya and the Ivory Coast: GMTED2010 and SRTM courtesy of the U.S. Geological Survey;
+  Finland: ArcticDEM, DEM(s) were created from DigitalGlobe, Inc., imagery and funded under National Science Foundation awards 1043681, 1559691, and 1542736;
+  wood at the Colla di Langan: (c) ESA WorldCover project 2020, contains modified Copernicus Sentinel data (2020), CC BY 4.0.
 All sources: CREDITS.md in the source of the game.
 
 This program contains meshoptimizer, https://github.com/zeux/meshoptimizer
@@ -9,6 +152,35 @@ This program contains meshoptimizer, https://github.com/zeux/meshoptimizer
 MIT License
 
 Copyright (c) 2016-2026 Arseny Kapoulkine
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+
+Voice of the co-driver: spoken by Chatterbox (MIT), Copyright (c) 2025 Resemble AI, https://github.com/resemble-ai/chatterbox
+A computer voice, not that of a real person.
+
+People beside the road: Microsoft Rocketbox Avatar Library (MIT), changed
+https://github.com/microsoft/Microsoft-Rocketbox
+
+MIT License
+
+Copyright (c) 2020 Microsoft
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal

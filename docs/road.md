@@ -30,6 +30,8 @@ The wet, patched, cracked tarmac with its puddles, the shoulder, the forest floo
 
 ## The road material
 
+On gravel the road has no outline: its colour runs out raggedly (`soft_on` in `road.wgsl`), old grass creeps in from outside (`creep`), and loose stones and fallen leaves gather along the edge (`bits` in `road_common.wgsl`, one stone or leaf per square of a grid; `land.wgsl` goes on with them).
+
 Port of `road_material()` of the film. Everything is a height in millimetres above the plane of the stone tops: bitumen, sand, moss and water are levels that drown the stones one by one. That is why puddles have a coast of single stones and cracks fill with water before the tarmac does.
 
 **Prefiltering.** The film averages hundreds of samples per pixel, the game has one. The textures are averaged first (mip levels), so every threshold gets wider by what the averaging has thrown away: `keep()` knows which share of the variance of a noise is left in a pixel of this size (fitted to the textures), `cov()` is the smoothstep averaged over the rest, slopes too small to be seen become roughness. Check: `ref=1` on the test page draws every pixel from random points without mip levels. The mean of 500 such pictures is what the normal version has to look like.
@@ -41,6 +43,8 @@ Port of `road_material()` of the film. Everything is a height in millimetres abo
 **What is mirrored.** `mirrored()` searches along the ray in the picture of the mirror (half size, drawn from below the road), whose alpha is 1 / distance. The cube around the car gives the first guess and everything outside of that picture.
 
 **Tyres, lamps, shade of the car** come from `outside_tracks.wgsl` and `outside_light.wgsl` (see outside.md).
+
+Gravel (`F.cover.x`) is a scan of crushed stone, the seventh layer "stones" of `tile_c.avif` / `tile_n.avif` made by `pipeline/photo/gravel.py`. It is grey; `DRY_GRAVEL` (option `gravel` of a road) and `redden` give it the colour of the country. `GRASS_BETWEEN` (option `middle`) lets straw grow between the wheel tracks and along the verge, drawn out along the road. Spots as broad as the road look like waves across it from the seat of a driver: keep them faint.
 
 ## The land material
 

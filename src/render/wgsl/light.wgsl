@@ -15,7 +15,7 @@ fn soft_fetch(sd: vec2f, height: f32) -> Soft {
     let d = F.sunDir; let k = 1 - s.g.w * .3333; let v = clamp(s.e.g * (vec3f(k, k, k + s.g.w) + sign(d) * s.g.xyz) * vec3f(5, 5, 2.5), vec3f(0), vec3f(1)); let G = abs(d) * v * v * sqrt(v);
     let l = sun_tint() * (haze() * .174); let old = lum(s.e); s.e += l * ((G.x + G.y + G.z) / 6); let r = .5 / max(lum(s.e), 1e-5); s.g = s.g * (old * 2 * r) + vec4f(sign(d) * G, G.z - .5 * (G.x + G.y)) * (lum(l) * r);
   }
-  s.e *= closed_gain() * F.sky;
+  s.e *= closed_gain() * F.sky * wood_dark(sd.y, height);
   if (w > 0) { let q = soft_read(vec3f(evening_uv(sd), z)); s.e = mix(s.e, q.e * F.sky, w); s.g = mix(s.g, q.g, w); s.tint = mix(s.tint, q.tint, w); }
   return s;
 }
@@ -36,5 +36,5 @@ fn shade(s: Surface, rel: vec3f, a: AmbientCube, sun: f32, mirror: vec3f) -> vec
     c = c * (1 - f) + w * f;
     let NoL = dot(n, l); if (sun > 0 && NoL > 0) { c += e * NoL * s.coat * fresnel1(.02, sat(dot(v, h))) * ggx(sat(dot(n, h)), NoL, NcV, s.coatRough); }
   }
-  return c + s.emit;
+  return c + s.emit + dark_lamps(rel, s.normal, s.trans, body * s.ao);
 }

@@ -137,7 +137,7 @@ export class FilmPost {
     const u = this.u, i = this.ui, M = this.meta, T = M.lut, { w, h, W, H } = this.size, g = this.grid, P = this.quality ? M.pyramid.full : M.pyramid.half, q = this.quality, white = whiteBalance(p.temp, p.tint), w16 = H * 16 / 9; let o = 0; const put = (...v: number[]) => { for (let k = 0; k < 4; k++) u[o++] = v[k] ?? 0; };
     for (const r of white) put(...r); for (const r of T.layers) put(...r);
     put(...[0, 1, 2].map(k => white[0][k] * .2126 + white[1][k] * .7152 + white[2][k] * .0722), 2e-5 * 2 ** -p.ev); put(w, h, W, H); put(g.w, g.h, g.bx, g.by); put(g.W, g.H, g.gw, g.gh); put(g.w / g.W, g.h / g.H, g.bx / g.W, g.by / g.H);
-    put(p.open, p.openFrom, p.openMax, q ? p.clarity : 0); put(1 - p.bloom - p.veil, p.halo, p.flare * M.flare.gain, p.flare > 0 ? p.ghost * M.flare.ghostGain : 0); put(p.flareFrom, P.rows / 360, p.window * .72);
+    put(p.open, p.openFrom, p.openMax, q ? p.clarity : 0); put(1 - p.bloom - p.veil, p.halo, p.flare * M.flare.gain, p.flare > 0 ? p.ghost * M.flare.ghostGain : 0); put(p.flareFrom, P.rows / 360, p.window * .72, p.black);
     const s = p.sunScreen, r = (p.sunRadius ?? .0075) * g.h; put(...(s ? [g.bx + s[0] * g.w, g.by + s[1] * g.h, s[2], r] : [0, 0, 0, r])); put(...(p.sunColor ? [p.sunColor[0], p.sunColor[1], p.sunColor[2]] : [120, 86, 53]));
     put(p.vignette, p.corner, p.sharpen, p.ca / 1280);
     const sg = Math.max(.45, .95 * w16 / 2560), k1 = Math.exp(-.5 / sg ** 2), k2 = Math.exp(-2 / sg ** 2), n = 1 + 2 * (k1 + k2), fx = k2 / (k1 + k2), fy = k1 / (1 + k1); put(k1 / (n * n * (1 - fx) * (1 - fy)), 1 + fx, fy, w16);

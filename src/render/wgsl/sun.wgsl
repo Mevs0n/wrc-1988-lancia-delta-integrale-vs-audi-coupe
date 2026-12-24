@@ -65,15 +65,17 @@ fn sun_car(p: vec3f, pix: vec2f) -> f32 {
 fn sun_car_vertex(p: vec3f) -> f32 { let q = sun_car_place(p); if (sun_car_misses(q)) { return 1; } return step(sun_car_depth(q.xy), max(q.z + .02 / S.carSize.y, 0)); }
 
 // ---------------------------------------------------------------- for materials: 0 = shadow, 1 = the whole sun. F.sun (the hole in the clouds) is not in it.
+/** In a clear sky (F.land.w) the edges of the crowns let more of the sun through than the hazy sun of the film shows. */
+fn sun_open(v: f32) -> f32 { return mix(v, sqrt(max(v, 0)), F.land.w); }
 /** Solid things: trunks, stones, props, the car. n = smooth normal, or 0 for the car itself, which has its own shadows. */
 fn sun_visible(rel: vec3f, n: vec3f, pix: vec2f) -> f32 {
   if (F.sun <= 0) { return 0; }
-  let p = rel + V.cam; let v = sun_baked(p + F.sunDir * S.ahead.w + n * .12); if (v <= 0 || dot(n, n) < .5) { return v; } return v * sun_car(p + n * .02, pix);
+  let p = rel + V.cam; let v = sun_open(sun_baked(p + F.sunDir * S.ahead.w + n * .12)); if (v <= 0 || dot(n, n) < .5) { return v; } return v * sun_car(p + n * .02, pix);
 }
 /** Leaves, needles, grass: per vertex, already soft. */
 fn sun_visible_vertex(rel: vec3f) -> f32 {
   if (F.sun <= 0) { return 0; }
-  let p = rel + V.cam; return sun_baked(p) * sun_car_vertex(p);
+  let p = rel + V.cam; return sun_open(sun_baked(p)) * sun_car_vertex(p);
 }
 /** Road, land and the water on them. */
 fn sun_visible_ground(rel: vec3f, n: vec3f, pix: vec2f) -> f32 {

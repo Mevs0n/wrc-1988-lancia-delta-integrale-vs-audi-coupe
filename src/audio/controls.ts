@@ -1,5 +1,6 @@
 /** From the state of the car to what the synthesiser listens to. Runs in the page, once per picture: the result is one row of numbers and a list of events for the audio thread. No Web Audio in here. */
 import type { CameraMode, CarEvent, CarState, Weather } from '../types.ts';
+import { CAR } from '../physics/params.ts';
 import { clamp, clip01 } from './dsp.ts';
 
 /** Where the ears are. The first four fields are enough. With the camera matrix every source is heard from its own place on the car. */
@@ -69,7 +70,7 @@ export class Controls {
     r[C.jump] = this.jump; r[C.rpm] = clamp(car.rpm, 0, 9500); r[C.throttle] = clip01(car.throttle); r[C.boost] = clamp(car.boost, 0, 1.1); r[C.gear] = car.gear; r[C.clutch] = clip01(car.clutch); r[C.limiter] = car.limiter ? 1 : 0; r[C.speed] = v;
     this.wheels(car, v, dt, jumped);
     // the spark is cut while a higher gear goes in
-    for (const e of events) if (e.type === 'shiftUp') this.up = true; else if (e.type === 'shiftDown') this.up = false; r[C.cut] = car.shifting && this.up ? 1 : 0;
+    for (const e of events) if (e.type === 'shiftUp') this.up = true; else if (e.type === 'shiftDown') this.up = false; r[C.cut] = car.shifting && this.up && !CAR.change.lift ? 1 : 0;
     // loose things in the car answer to the jolts of the body
     const jolt = Math.max(Math.abs(car.az) / 7, Math.abs(car.az - this.az) / dt / 200); if (this.rat[0] > .62 && this.rat[0] >= this.rat[1] && this.rat[0] > jolt) ev.push(EV.rattle, Math.min(this.rat[0], 2.2), 0, -1); this.rat[1] = this.rat[0]; this.rat[0] = jumped ? 0 : jolt; this.az = car.az; r[C.jolt] = clamp(car.az, -12, 14);
     r[C.rain] = clip01(weather.rain); this.wiper(view.wiperPhase ?? (weather as Weather & { wiperPhase?: number }).wiperPhase, weather.rain, dt);

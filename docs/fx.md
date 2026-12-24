@@ -31,7 +31,7 @@ There is no pipeline and no asset.
 | `tread`, `side` | film of a wet road: off the tread, squeezed out beside the tyre |
 | `sheet`, `bow` | puddle: drops around the sheets, water that the front wheels push up beside the bonnet |
 | `plough`, `steam` | wheels that slide or spin: water in the direction of the slide, mist where the rubber rubs |
-| `mud`, `wood`, `leaf` | solid bits: tread on soft ground, things that are hit, leaves that the car whirls up |
+| `mud`, `wood`, `leaf` | solid bits (lumpy, thinner towards the ends of their path: `streak_fragment`): tread on soft ground, things that are hit, leaves that the car whirls up |
 | `mist`, `skin`, `front` | fine mist behind the wheels, off the sheets, beside the bonnet |
 | `haze`, `soot`, flame | exhaust in cold air, dark puff when the throttle opens, event `backfire` |
 | rain | 9,000 streaks at most in a box around the camera that repeats itself |
@@ -39,6 +39,8 @@ There is no pipeline and no asset.
 `AMOUNT` in `emit.ts` holds all amounts. Areas are square metres of drops per second: coverage on the screen = area / area of the picture, whatever the number of drops drawn.
 
 Mist goes into a picture of a sixth of the size: soft parcels with torn outlines, and a body without structure in the wake (`veil_fragment`, a sum along the ray). The picture holds sums of optical depth, light and distance, so the order does not matter, and from mean and spread of the distance follows how much of the mist lies in front of a thing. Distances are relative to that of the car: half floats are too coarse otherwise.
+
+**Dry ground.** The film only knows rain. On gravel, snow and tarmac without rain (`dust`, `loose` in `emit.ts`) wheels throw no water: gravel gives stones and much more of the fine cloud, which `light.wgsl` colours like the road. Frozen gravel (`soil` ice) gives hardly any. `dust_near()` thins the dust in front of the lens, else the camera behind the car sees everything through it; `dust_wheel()` keeps it thin up to two metres behind the middle of the car, so that the tyres stay visible.
 
 ## Limits
 

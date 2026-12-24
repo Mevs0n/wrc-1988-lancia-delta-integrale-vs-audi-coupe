@@ -19,7 +19,6 @@ public/assets/car_dummy/
 /ref/
 # belongs to one computer or one account
 .browsers.json
-.scores/
 /check.sql
 .release-private
 wrangler.jsonc

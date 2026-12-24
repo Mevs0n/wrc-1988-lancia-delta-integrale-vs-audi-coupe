@@ -62,7 +62,7 @@ export class Ai {
 
   private gears(v: number, brake: number) {
     const c = this.car, D = c.drive, p = c.p; this.wait -= DT; if (D.shifting || this.wait > 0) return; const g = D.gear, at = (q: number) => v / p.top[q - 1] * 8200; if (g < 1) { D.shift(1, 1); return; }
-    if (g < 6 && D.rpm > 7650 && at(g + 1) > 4300 && c.air < .02) { D.shift(1); this.wait = .28; } else if (g > 1 && at(g - 1) < (brake > .1 ? 6800 : 5000) && at(g) < 6200) { D.shift(-1); this.wait = .22; }
+    if (g < p.top.length && D.rpm > p.limiter - 530 && at(g + 1) > 4300 && c.air < .02) { D.shift(1); this.wait = .28; } else if (g > 1 && at(g - 1) < (brake > .1 ? 6800 : 5000) && at(g) < 6200) { D.shift(-1); this.wait = Math.max(.22, p.change.end); }
   }
 }
 export type { StagePoint };

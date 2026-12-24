@@ -18,6 +18,8 @@ const P = new Probes(R); await P.load(loader);   // registers itself in R.before
 
 ## The mirror in the road
 
+Only drawn where the ground has a film of water, mud or ice (`shines()` in `probes.ts`). On a dry road (dryness .6 and more) the shaders take the cube instead, also for the water in the ditches.
+
 A second camera, mirrored at the plane of the road, half the size of the screen, with coarse plants. Its near plane is the road itself (oblique projection), so nothing below the road is drawn. The picture is 16 % wider than the screen and starts at the horizon, because nothing above it is ever looked up; `mirror_uv()` leads from the screen to it. Alpha = 1 / distance.
 
 *Levels.* Level k is blurred by sqrt(2 (4^k - 1)) pixels in the vertical and much less across: a rough film seen at a flat angle smears into upright streaks. `mirror_level(w)` is the inverse.
@@ -41,7 +43,7 @@ Brightness of the road against the film (same camera, 25 fields per picture, 0 t
 
 ## The cube around the car
 
-128 pixels per face, middle in car space (0, .3, 1.35) = top of the windscreen, the car itself is left out. One face is drawn per frame, the one that has waited longest (up and down half and a quarter as often); after a jump two per frame until all six exist. Every frame all six are put together again for the present place: each direction follows the stored distance, so nothing sticks to a moving car, and the result is mixed with the last one (35 ms). Level = roughness * 6.
+256 pixels per face (sharp enough for treetops in paint and panes), middle in car space (0, .3, 1.35) = top of the windscreen, the car itself is left out. One face is drawn per frame, the one that has waited longest (up and down half and a quarter as often); after a jump two per frame until all six exist. Every frame all six are put together again for the present place: each direction follows the stored distance, so nothing sticks to a moving car, and the result is mixed with the last one (35 ms). Level = roughness * 6.
 
 The road in the cube (`road_simple`) takes its shine from the cube of the last frame. That matters: half of what the lower side of the car and the cabin roof see is wet road.
 

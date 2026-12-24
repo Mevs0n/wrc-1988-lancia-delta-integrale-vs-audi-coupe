@@ -1,4 +1,4 @@
-/** Tracks of the tyres on the wet road and beside it: a strip of 12 x 102.4 m that goes along with the car. The ground shaders read it with tyre_tracks() (wgsl/outside_tracks.wgsl). See docs/outside.md. */
+/** Tracks of the tyres on the road and beside it: a strip of 12 x 102.4 m that goes along with the car. The ground shaders read it with tyre_tracks() (wgsl/outside_tracks.wgsl). See docs/outside.md. */
 import { shader } from '../core/gpu';
 import type { Gpu } from '../core/gpu';
 import type { FrameInput } from './parts';
@@ -14,7 +14,7 @@ export function trackTexture(gpu: Pick<Gpu, 'device'>): GPUTexture { let t = str
 const sst = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 export class Tracks {
-  private data = new Float32Array(32); private uniform: GPUBuffer; private group: GPUBindGroup; private fade: GPURenderPipeline; private clear: GPURenderPipeline; private add: GPURenderPipeline; private old: { s: number; d: number; on: boolean }[] = [0, 1, 2, 3].map(() => ({ s: 0, d: 0, on: false })); private head = NaN; private p = { s: 0, d: 0 }; private view: GPUTextureView;
+  private data = new Float32Array(32); private uniform: GPUBuffer; private group: GPUBindGroup; private fade: GPURenderPipeline; private clear: GPURenderPipeline; private add: GPURenderPipeline; private old: { s: number; d: number; on: boolean }[] = [0, 1, 2, 3].map(() => ({ s: 0, d: 0, on: false })); private head = NaN; private way = 1; private p = { s: 0, d: 0 }; private view: GPUTextureView;
 
   constructor(private R: Renderer) {
     const d = R.gpu.device, module = shader(d, code, 'tyre tracks'), one = (srcFactor: GPUBlendFactor, dstFactor: GPUBlendFactor, operation: GPUBlendOperation = 'add') => ({ color: { srcFactor, dstFactor, operation }, alpha: { srcFactor, dstFactor, operation } }), layout = d.createBindGroupLayout({ label: 'tyre tracks', entries: [{ binding: 0, visibility: 3, buffer: {} }] }), pl = d.createPipelineLayout({ bindGroupLayouts: [layout] });
@@ -25,16 +25,18 @@ export class Tracks {
 
   /** Before the world is drawn. */
   encode(enc: GPUCommandEncoder, i: FrameInput) {
-    const T = Track.last, st = i.state, u = this.data, s = i.sd[0]; if (!T || !st || i.dt <= 0) return; const jump = !(Math.abs(s - this.head) < 30), v = Math.abs(i.speed); if (jump) for (const o of this.old) o.on = false; let any = false;
+    const T = Track.last, st = i.state, u = this.data, way = i.back ? -1 : 1, s = i.sd[0] * way; if (!T || !st || i.dt <= 0) return; const jump = way !== this.way || !(Math.abs(s - this.head) < 30), v = Math.abs(i.speed); if (jump) for (const o of this.old) o.on = false; this.way = way; let any = false;
     for (let k = 0; k < 4; k++) {
-      const w = st.wheels[k], o = this.old[k], q = T.project(w.x, w.y, s, this.p), run = Math.hypot(q.s - o.s, q.d - o.d), way = o.on && w.contact && run < 6, angle = way && run > .01 ? Math.abs(Math.atan2(q.d - o.d, q.s - o.s)) : 0, slip = Math.hypot(w.slipLat, w.slipLong), load = Math.min(1.4, w.load / 3000);
+      const w = st.wheels[k], o = this.old[k], q = T.project(w.x, w.y, i.sd[0], this.p); q.s *= way; const run = Math.hypot(q.s - o.s, q.d - o.d), on = o.on && w.contact && run < 6, angle = on && run > .01 ? Math.abs(Math.atan2(q.d - o.d, q.s - o.s)) : 0, slip = Math.hypot(w.slipLat, w.slipLong), load = Math.min(1.4, w.load / 3000);
       // a tyre that goes sideways leaves a wider mark
-      const half = .5 * (Math.abs(Math.cos(angle)) * .19 + Math.abs(Math.sin(angle)) * .15) + .012, soft = Math.min(1, w.soft + .5 * w.dirt), scrape = (sst(1.2, 6, slip) * (.55 + .45 * soft) + .38 * sst(.3, .8, soft)) * load;
-      u.set([o.d, o.s, q.d, q.s, half, way ? sst(.4, 4, v) * Math.min(1, .5 + load) : 0, way ? sst(5, 20, v) * (.35 + .65 * sst(.0005, .006, w.water)) : 0, way ? Math.min(1, scrape) * sst(.3, 2, v) : 0], k * 8); any ||= way; o.s = q.s; o.d = q.d; o.on = w.contact;
+      const half = .5 * (Math.abs(Math.cos(angle)) * .19 + Math.abs(Math.sin(angle)) * .15) + .012, loose = sst(.25, .8, Math.max(w.soft, w.dirt));
+      // a rolling tyre only presses its pattern into loose ground (up to .45), one that slips tears the ground open or leaves rubber on tarmac (up to 1); a film of water keeps the rubber off
+      const roll = loose * sst(.3, 2, v) * .45 * Math.min(1, .55 + .45 * load), slide = sst(1.2, 6, slip) * Math.min(1, .35 + .65 * load) * (.75 + .25 * loose) * (1 - .8 * (1 - loose) * sst(.0003, .002, w.water)), scrape = roll + (1 - roll) * slide;
+      u.set([o.d, o.s, q.d, q.s, half, on ? sst(.4, 4, v) * Math.min(1, .5 + load) : 0, on ? sst(5, 20, v) * (.35 + .65 * sst(.0005, .006, w.water)) : 0, on ? Math.min(1, scrape) * sst(.3, 2, Math.max(v, slip)) : 0], k * 8); any ||= on; o.s = q.s; o.d = q.d; o.on = w.contact;
     }
     this.R.gpu.queue.writeBuffer(this.uniform, 0, u); const p = enc.beginRenderPass({ label: 'tyre tracks', colorAttachments: [{ view: this.view, loadOp: jump ? 'clear' : 'load', storeOp: 'store', clearValue: [0, 0, 0, 0] }], timestampWrites: this.R.timer.pass('tyre tracks') }); p.setBindGroup(0, this.group);
     // water flows back, foam bursts, mud and rubber stay
-    const dt = Math.min(i.dt, .1), rain = .6 + .5 * i.rain; p.setPipeline(this.fade); p.setBlendConstant({ r: Math.exp(-dt * rain / 1.6), g: Math.exp(-dt / .55), b: Math.exp(-dt / 40), a: Math.exp(-dt * rain / .9) }); p.draw(3);
+    const dt = Math.min(i.dt, .1), rain = .6 + .5 * i.rain; p.setPipeline(this.fade); p.setBlendConstant({ r: Math.exp(-dt * rain / 1.6), g: Math.exp(-dt / .55), b: Math.exp(-dt / 400), a: Math.exp(-dt * rain / .9) }); p.draw(3);
     if (!jump && s > this.head) this.empty(p, this.head + AHEAD, s + AHEAD); if (any) { p.setScissorRect(0, 0, W, H); p.setPipeline(this.add); p.draw(4, 8); } p.end(); this.head = jump ? s : Math.max(this.head, s); if (s < this.head - 20) this.head = s;
   }
   /** The strip repeats: what lies in front of the car is an old piece from far behind. */

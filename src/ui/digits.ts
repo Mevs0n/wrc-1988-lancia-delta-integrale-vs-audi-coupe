@@ -16,9 +16,9 @@ export class Counter {
   set(v: number) { let n = Math.floor(v + 1e-6); for (const p of this.places) { p.s.set(n % p.n); n = Math.floor(n / p.n); } }
 }
 
-/** Whole number, right aligned, without zeros in front. */
+/** Whole number without zeros in front; the figures in use stand in the middle. */
 export class Digits {
-  readonly el = h('span', 'digits'); private strips: Strip[] = [];
+  readonly el = h('span', 'digits'); private strips: Strip[] = []; private used = 0;
   constructor(count: number) { for (let i = count - 1; i >= 0; i--) { const s = new Strip(['', ...UP]); this.strips[i] = s; this.el.append(cell(s)); } }
-  set(v: number) { let n = Math.max(0, Math.round(v)); for (let i = 0; i < this.strips.length; i++) { this.strips[i].set(n || !i ? n % 10 + 1 : 0); n = Math.floor(n / 10); } }
+  set(v: number) { let n = Math.max(0, Math.round(v)); for (let i = 0; i < this.strips.length; i++) { this.strips[i].set(n || !i ? n % 10 + 1 : 0); n = Math.floor(n / 10); } const used = String(Math.max(0, Math.round(v))).length; if (used !== this.used) { this.used = used; this.el.style.transform = `translateX(${(used - this.strips.length) * .283}em)`; } }
 }

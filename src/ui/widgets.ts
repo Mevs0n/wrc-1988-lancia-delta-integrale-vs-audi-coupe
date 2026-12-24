@@ -1,4 +1,4 @@
-/** Building blocks of the pages: the list with the road sign as cursor, the rows of the settings, key caps. */
+/** Building blocks of the pages: the list with the slab as cursor, the rows of the settings, key caps. */
 import type { Settings } from '../types';
 import { h, markup } from './dom';
 import { ROWS, change, type Row } from './settings';
@@ -7,10 +7,10 @@ import { sign } from './sign';
 export type Nav = 'up' | 'down' | 'left' | 'right' | 'ok' | 'back' | 'del';
 export interface Item { label: string; note?: string; run(): void }
 
-/** Vertical list; the chosen entry stands on a road sign. */
+/** Vertical list; the chosen entry stands on a slab. */
 export class List {
   readonly el = h('div', 'list'); index = 0; private buttons: HTMLButtonElement[]; private plate: HTMLElement;
-  constructor(readonly items: Item[], width = 480, private row = 72) {
+  constructor(readonly items: Item[], width = 640, private row = 64) {
     this.plate = h('div', 'cursor'); this.plate.append(sign(width, row)); this.el.append(this.plate); this.el.style.setProperty('--row', row / 100 + 'rem'); this.el.style.width = width / 100 + 'rem';
     this.buttons = items.map((it, i) => { const b = h('button', 'item', h('span', '', it.label), it.note ? h('small', '', it.note) : null); b.type = 'button'; b.addEventListener('pointermove', () => this.select(i)); b.addEventListener('click', () => { this.select(i); it.run(); }); this.el.append(b); return b; });
     this.select(0, false);

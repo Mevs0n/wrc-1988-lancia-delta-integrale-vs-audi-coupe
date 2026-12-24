@@ -66,7 +66,7 @@ export class Car {
     const pitch = atan2((z[0] + z[1] - z[2] - z[3]) / 2, this.p.yFront - this.p.yRear), roll = atan2((z[0] + z[2] - z[1] - z[3]) / 2, 2 * this.p.trackHalf); this.attitude(yaw, pitch, roll);
     const R = this.R, zb = (z[0] + z[1] + z[2] + z[3]) / 4, cy = this.p.cgY, cz = this.p.cgZ; this.pos[0] = x + R[3] * cy + R[6] * cz; this.pos[1] = y + R[4] * cy + R[7] * cz; this.pos[2] = zb + R[5] * cy + R[8] * cz;
     for (let k = 0; k < 3; k++) { this.vel[k] = R[3 + k] * v; this.rot[k] = 0; this.acc[k] = 0; } for (const a of [this.heave, this.heaveV, this.bendX, this.bendY, this.slipX, this.slipY, this.wet, this.bang, this.use, this.useX, this.useY]) a.fill(0); this.spinV.fill(v / this.p.tyreR); for (let i = 0; i < 4; i++) this.load[i] = this.rest[i] + this.p.cornerMass * G;
-    { const D = this.drive; let gear = 1; while (gear < 6 && v / this.p.top[gear - 1] > .84) gear++; D.reset(Math.max(1050, v * D.ratioOf(gear) / this.p.tyreR * 30 / Math.PI), gear); } this.s = s; this.d = d; this.steerNow = 0; this.rim.set(); this.steer.fill(0); this.air = 0; this.lifted = false; this.fall = 0; this.sinceHit = 9; this.hit = 0; this.scrape = 0; this.body.moved();
+    { const D = this.drive; let gear = 1; while (gear < this.p.top.length && v / this.p.top[gear - 1] > .84) gear++; D.reset(Math.max(1050, v * D.ratioOf(gear) / this.p.tyreR * 30 / Math.PI), gear); } this.s = s; this.d = d; this.steerNow = 0; this.rim.set(); this.steer.fill(0); this.air = 0; this.lifted = false; this.fall = 0; this.sinceHit = 9; this.hit = 0; this.scrape = 0; this.body.moved();
   }
 
   /** Attitude = Rz(−yaw) · Rx(pitch) · Ry(roll). */
@@ -98,7 +98,7 @@ export class Car {
     { const st = this.steerNow = clamp(c.steer, -p.steerMax, p.steerMax), k = p.ackermann * st * st * p.trackHalf / p.wheelbase; this.steer[0] = st - k; this.steer[1] = st + k; }
     this.rim.step(rimAngle(this.steerNow, p.steerMax));
 
-    let Fx = 0, Fy = 0, Fz = 0, Mx = 0, My = 0, Mz = 0, sumLoad = 0; const gx = -G * rz0, gy = -G * fz0, gz = -G * uz, rear = (p as { rearGrip?: number }).rearGrip ?? 1;
+    let Fx = 0, Fy = 0, Fz = 0, Mx = 0, My = 0, Mz = 0, sumLoad = 0; const gx = -G * rz0, gy = -G * fz0, gz = -G * uz, rear = (p as { rearGrip?: number }).rearGrip ?? 1, cover = (g as { grip?: number }).grip ?? 1;
     for (let i = 0; i < 4; i++) {
       const lx = this.wx[i], ly = this.wy[i] - p.cgY, lz = p.tyreR + this.heave[i] - p.cgZ, hx = rx0 * lx + fx0 * ly + ux * lz, hy = ry0 * lx + fy0 * ly + uy * lz, hz = rz0 * lx + fz0 * ly + uz * lz, wxp = pos[0] + hx, wyp = pos[1] + hy, wzp = pos[2] + hz;
       g.project(wxp, wyp, this.ws[i], this.sd); const s = this.sd.s, d = this.sd.d; this.ws[i] = s; this.wd[i] = d;
@@ -111,7 +111,7 @@ export class Car {
       let N = 0; if (press > 0) { N = p.tyreRate * press - p.tyreDamp * vn * Math.min(1, press * 100); if (press > p.rimGap) N += (press - p.rimGap) * p.rimRate * (vn < 0 ? 1 : .15); if (press > .025 && vn > 0) N *= 1 - (1 - p.tyreReturn) * Math.min(1, (press - .025) * 40) * Math.min(1, vn * 5); N = clamp(N, 0, p.loadMax); }
       this.cx[i] = wxp - nx * dist; this.cy[i] = wyp - ny * dist; this.cz[i] = wzp - nz * dist; let slipX = 0, slipY = 0; const U = this.spinV[i] * p.tyreR;
       if (N > 0) {
-        const G_ = g.surface(s, d, this.sf); this.water[i] = G_.water; this.dirt[i] = G_.dirt; this.soft[i] = G_.soft; mixGrip(p, G_.water, G_.dirt, G_.soft, G_.patch, speed, this.grip); if (i > 1) this.grip.mu *= rear; if (speed < 6 && G_.soft > 0) this.grip.mu *= 1 + DIG * G_.soft * (1 - speed / 6);
+        const G_ = g.surface(s, d, this.sf); this.water[i] = G_.water; this.dirt[i] = G_.dirt; this.soft[i] = G_.soft; mixGrip(p, G_.water, G_.dirt, G_.soft, G_.patch, speed, this.grip); this.grip.mu *= cover; if (G_.ice) this.grip.mu *= 1 - G_.ice; if (i > 1) this.grip.mu *= rear; if (speed < 6 && G_.soft > 0) this.grip.mu *= 1 + DIG * G_.soft * (1 - speed / 6);
         // directions in the road plane: forward = normal × axle, side = forward × normal
         let tx = ny * az - nz * ay, ty = nz * ax - nx * az, tz = nx * ay - ny * ax; const tl = 1 / Math.sqrt(tx * tx + ty * ty + tz * tz); tx *= tl; ty *= tl; tz *= tl; const bx = ty * nz - tz * ny, by = tz * nx - tx * nz, bz = tx * ny - ty * nx;
         const qx = hx - nx * dist, qy = hy - ny * dist, qz = hz - nz * dist, cvx = vel[0] + oy * qz - oz * qy, cvy = vel[1] + oz * qx - ox * qz, cvz = vel[2] + ox * qy - oy * qx, Vx = cvx * tx + cvy * ty + cvz * tz, Vy = cvx * bx + cvy * by + cvz * bz;

@@ -41,8 +41,15 @@ fn shot_tone(k: f32) -> f32 { return exp2(-.585 * k * evening()); }
 /** Light that arrives from +X, -X, +Y, -Y, +Z, -Z (world axes): irradiance / pi on small plates that face these sides. */
 struct AmbientCube { xp: vec3f, xn: vec3f, yp: vec3f, yn: vec3f, zp: vec3f, zn: vec3f }
 
-/** Brightness of the closed sky: 1 in the film, .75 when its sun is fully out. */
-fn closed_gain() -> f32 { return 1.0 - .25 * (F.sun - evening()); }
+/** Brightness of the closed sky: 1 in the film, .75 when its sun is fully out. The light of a clear sky is bluer and weaker, there the sun does the work. */
+/** Clouds over a road whose light was baked under a clear sky: no sun, a grey sky, and shade that is brighter and not blue. */
+fn veiled() -> bool { return CLEAR_SKY && !CLOSED_SKY && F.sun <= 0 && F.sky > .35; }
+fn closed_gain() -> vec3f { if (veiled()) { return vec3f(1.75, 1.38, .98); } if (CLEAR_SKY) { return SHADE_TINT; } return (1.0 - .25 * (F.sun - evening())) * mix(vec3f(1), vec3f(.93, .83, .53), F.land.w) * (1 + F.wood.w); }
+/** A blue sky with some of the clouds left as thin veils; cloud = the picture of the closed sky in this direction. */
+fn clear_sky(dir: vec3f, cloud: vec3f) -> vec3f {
+  let z = max(dir.z, 0.0); let blue = mix(vec3f(.60, .62, .64), vec3f(.305, .315, .335), 1 - exp(-3.2 * z)); let veil = smoothstep(.55, 1.25, lum(cloud)) * .30;
+  return mix(blue, vec3f(.86, .88, .90), veil);
+}
 
 /** Light of the bright clouds around the first sun on the side c (sky closed) that looks at the sun with this cosine; open = the side's value on open land. Seen through the trees with the power 2.5 of the side's openness:
     on average within 8 % of traced light on the road, on the verge and in the wood (check_sun.py). */
@@ -62,7 +69,7 @@ fn six_sides(p: vec3f) -> AmbientCube {
   c.zn = textureSampleLevel(ambientVolume, linearClamp, p + side * 5.0, 0.0).rgb; return c;
 }
 /** a * k + b * l */
-fn cube_sum(a: AmbientCube, k: f32, b: AmbientCube, l: f32) -> AmbientCube { return AmbientCube(a.xp * k + b.xp * l, a.xn * k + b.xn * l, a.yp * k + b.yp * l, a.yn * k + b.yn * l, a.zp * k + b.zp * l, a.zn * k + b.zn * l); }
+fn cube_sum(a: AmbientCube, k: vec3f, b: AmbientCube, l: f32) -> AmbientCube { return AmbientCube(a.xp * k + b.xp * l, a.xn * k + b.xn * l, a.yp * k + b.yp * l, a.yn * k + b.yn * l, a.zp * k + b.zp * l, a.zn * k + b.zn * l); }
 
 /** sd = metres along the stage and to the right of the centre line, height = metres above the ground. */
 fn ambient_fetch(sd: vec2f, height: f32) -> AmbientCube {
@@ -94,18 +101,62 @@ fn ambient_cube(world: vec3f, sd: vec2f, height: f32, n: vec3f) -> vec3f { retur
 fn ambient_mean(c: AmbientCube) -> vec3f { return (c.xp + c.xn + c.yp + c.yn + c.zp + c.zn) / 6.0; }
 
 // ---------------------------------------------------------------- sky
+/** What the camera sees of a closed grey sky (SKY_SEEN belongs to the clear one). */
+const SKY_GREY = vec3f(.46, .47, .49);
+/** Hills of the colour c as a shadow behind the rain. */
+fn behind_rain(c: vec3f) -> vec3f { return mix(vec3f(.66, .69, .72), vec3f(lum(c)) * vec3f(.55, .60, .64), .38); }
+/** A closed layer of clouds instead of the clear sky c; the hills in it stay as a shadow behind the rain. */
+fn grey_sky(dir: vec3f, c: vec3f) -> vec3f {
+  let up = clamp(dir.z, 0.0, 1.0); let p = dir.xy / (up + .16) * .9 + vec2f(7.7, 2.9); let n = .62 * cloud_noise(p) + .38 * cloud_noise(p * 2.3 + 5.1); let cloud = mix(vec3f(.74, .77, .80), vec3f(1.0, 1.04, 1.10), pow(up, .5)) * mix(1.0, .70 + .62 * n, smoothstep(.02, .22, up));
+  return mix(behind_rain(c), cloud, smoothstep(.0, .16, up));
+}
 /** The film's sky in the direction dir (unit vector) as wet things mirror it: clouds, the mix with the colour of the fog near the horizon, the glow around the sun. The disc of the second sun is only in sky_seen. */
 fn sky_color(dir: vec3f) -> vec3f {
   let w = evening(); var c = vec3f(0);
   if (w < 1.0) {
     let uv = vec2f(.5 - atan2(dir.y, dir.x) * .15915494, clamp(.5 - asin(clamp(dir.z, -1.0, 1.0)) * .31830989, .0005, .9995) * .5);
-    c = (textureSampleLevel(skyMap, linearRepeat, uv, 0.0).rgb + sun_glow(dir)) * closed_gain();
+    c = textureSampleLevel(skyMap, linearRepeat, uv, 0.0).rgb; let gain = 1.0 - .25 * (F.sun - w); if (F.land.w > 0.0) { c = mix(c, clear_sky(dir, c) / gain, F.land.w); }
+    if (veiled()) { c = grey_sky(dir, c); }
+    c = (c + sun_glow(dir)) * gain;
   }
   if (w > 0.0) { c = mix(c, evening_sky(dir), w); }
   return c * F.sky;
 }
-/** The sky as the camera sees it. */
-fn sky_seen(dir: vec3f) -> vec3f { return sky_color(dir) + low_sun(dir); }
+/** The sky as the camera sees it. A clear one is darker and bluer to the camera than in the mirrors: with the shutter open for the shade under the trees it would burn out to white. */
+fn sky_seen(dir: vec3f) -> vec3f {
+  let c = sky_color(dir) * select(mix(vec3f(1), vec3f(.127, .285, .71), F.land.w), select(SKY_SEEN, SKY_GREY, veiled()), CLEAR_SKY) + low_sun(dir) + clear_sun(dir) + baked_sun(dir);
+  let fair = clouds(dir, c); return fair + stars(dir);
+}
+/** Stars of a night stage: one in some of the squares of a grid over the sky, each as wide as a pixel so that it does not flicker. */
+fn stars(dir: vec3f) -> vec3f {
+  if (F.sky > .1 || dir.z < .03) { return vec3f(0); } let p = dir.xy / (1 + dir.z) * 95; let q = floor(p); let id = bitcast<u32>(i32(q.x)) * 374761393u + bitcast<u32>(i32(q.y)) * 668265263u; let r = hash1(id); if (r > .16) { return vec3f(0); }
+  let at = vec2f(.2 + .6 * hash1(id + 17u), .2 + .6 * hash1(id + 31u)); let wide = max(V.tanY * V.size.w * 95, .012); let d = (p - q - at) / wide; let big = hash1(id + 7u); return mix(vec3f(1, .84, .68), vec3f(.72, .85, 1), hash1(id + 3u)) * (exp(-dot(d, d)) * (.004 + .05 * big * big * big * big) * smoothstep(.03, .25, dir.z));
+}
+fn cloud_hash(i: vec2u) -> f32 { var h = i.x * 374761393u + i.y * 668265263u; h = (h ^ (h >> 13u)) * 1274126177u; return f32((h ^ (h >> 16u)) >> 8u) / 16777216.0; }
+fn cloud_noise(p: vec2f) -> f32 { let w = floor(p); var f = p - w; f = f * f * (3.0 - 2.0 * f); let i = bitcast<vec2u>(vec2i(w)); return mix(mix(cloud_hash(i), cloud_hash(i + vec2u(1, 0)), f.x), mix(cloud_hash(i + vec2u(0, 1)), cloud_hash(i + vec2u(1, 1)), f.x), f.y); }
+fn cloud_field(at: vec2f) -> f32 { var p = at; var s = 0.0; var k = .508; for (var o = 0; o < 6; o++) { s += k * cloud_noise(p); p = vec2f(p.x * 1.6 - p.y * 1.2, p.x * 1.2 + p.y * 1.6) + 7.3; k *= .5; } return s; }
+/** A closed sky over a championship stage: heavy grey bellies with brighter gaps, long and flat towards the horizon, where a pale strip is left. In photographs such a sky is 110 to 200 of 255, never white. The film keeps its own. */
+fn overcast(dir: vec3f, sky: vec3f) -> vec3f {
+  let much = max(F.cover.x, F.cover.w) * (1 - evening()); if (much <= 0 || F.sky < .1) { return sky; } let q = dir.xy / (dir.z + .13) * vec2f(.85, .85) + vec2f(5.3, 2.9) + F.leaf.rb * 23.0; let n = cloud_field(q); let m = cloud_field(q * 2.3 + 11.0);
+  let belly = smoothstep(.36, .64, n * .72 + m * .28); let lit = clamp((cloud_field(q + vec2f(.10, .16)) - n) * 2.4, -.16, .20); let grey = vec3f(lum(sky)) * vec3f(.95, 1.0, 1.06); let c = grey * (mix(.72, .30, belly) + lit); return mix(sky, mix(grey * .66, c, smoothstep(.015, .16, dir.z)), much);
+}
+/** Fair weather clouds on a flat layer, with a grey foot and a bright side, and a paler sky towards the horizon. Another sky for every country. Only the camera sees them, the light knows nothing of them. */
+fn clouds(dir: vec3f, sky: vec3f) -> vec3f {
+  if (dir.z <= 0) { return sky; }
+  if (CLEAR_SKY) {                                       // a road of its own: as many as Road.light.clouds says, none before the sun, whose light is baked
+    if (CLOUDS.x <= 0 || F.sky < .1 || veiled()) { return sky; } let q = dir.xy / (dir.z + .10) * 1.15 + CLOUDS.yz; let n = cloud_field(q); let low = .60 - .12 * CLOUDS.x; let cover = .85 * smoothstep(low, low + .17, n) * smoothstep(.01, .10, dir.z) * (1 - smoothstep(.93, .985, dot(dir, F.sunDir))); if (cover <= 0) { return sky; }
+    let side = clamp(.80 + (n - cloud_field(q + normalize(F.sunDir.xy + vec2f(1e-4)) * .12)) * 2.2 - .25 * smoothstep(.62, .85, n), .5, 1.05); return mix(sky, vec3f(.62, .65, .70) * side * F.sky, cover);
+  }
+  if (F.land.w <= 0) { return overcast(dir, sky); }
+  let q = dir.xy / (dir.z + .10) * 1.15 + vec2f(3.1, 8.7) + F.leaf.rb * 41.0; let n = cloud_field(q); let cover = .85 * smoothstep(.50, .68, n) * smoothstep(0.0, .10, dir.z); let pale = sky + vec3f(.10, .11, .10) * (1.25 * exp(-7.0 * dir.z)); var c = pale;
+  if (cover > 0) { let side = clamp(.80 + (n - cloud_field(q + normalize(F.sunDir.xy + vec2f(1e-4)) * .12)) * 2.2 - .25 * smoothstep(.62, .85, n), .5, 1.05); c = mix(pale, vec3f(.70, .73, .78) * side, cover); }
+  return mix(sky, c, F.land.w);
+}
+/** Disc and aureole of the sun in a clear sky. */
+fn clear_sun(dir: vec3f) -> vec3f {
+  if (F.land.w <= 0.0 || F.sun <= 0.0) { return vec3f(0); } let a = asin(min(length(dir - F.sunDir) * .5, 1.0)) * 114.59156;
+  return sun_tint() * (((1.0 - smoothstep(.224, .3192, a)) * 30 + 5 * exp(-a / .8) + 1.1 * exp(-a / 4)) * F.land.w * F.sun * F.sky);
+}
 
 /** Bright clouds around the first sun, part of sky_color. */
 fn sun_glow(dir: vec3f) -> vec3f {
@@ -133,6 +184,12 @@ fn low_sun(dir: vec3f) -> vec3f {
   return vec3f(1, .58, .24) * (((1.0 - smoothstep(.224, .3192, a)) * 24.7 + 4.5 * exp(-a / 2.6) + 7.2 * exp(-a / .728)) * .75 * w * F.sky);
 }
 
+/** Disc and aureole of the sun on a road with a clear sky of its own, for the camera alone, like low_sun. */
+fn baked_sun(dir: vec3f) -> vec3f {
+  if (!CLEAR_SKY) { return vec3f(0); } let a = asin(min(length(dir - F.sunDir) * .5, 1.0)) * 114.59156;
+  return sun_tint() * (((1.0 - smoothstep(.224, .3192, a)) * 30 + 6 * exp(-a / 1.1)) * F.sun);
+}
+
 // ---------------------------------------------------------------- fog
 /** Openness 0..1 of the place: 0 = under closed crowns, 1 = open land. */
 fn openness(xy: vec2f) -> f32 { return textureSampleLevel(openMap, linearClamp, (world_fold(vec3f(xy, 0)).xy - A.open.xy) * A.open.zw, 0.0).r; }
@@ -149,11 +206,13 @@ fn ground_mist(p: vec3f, dir: vec3f, l: f32) -> f32 {
 /** Fog between an eye and a point: share of the light that it swallows, the light that it gives (sky and sun apart, so that the sun part can be shadowed). */
 struct Fog { amount: f32, sky: vec3f, sun: vec3f }
 
-/** The film's fog: thin everywhere (.0006 per metre) and denser near z = 0 (.0009 e^(-z / 5)), Simpson's rule over eye, middle and point. In the evening it is darker, golden towards the sun, and mist lies on the meadows. eye and p in world coordinates. */
+/** The film's fog: thin everywhere (.0006 per metre) and denser near z = 0 and below (.0009 e^(-max(z, 0) / 5)), Simpson's rule over eye, middle and point. In the evening it is darker, golden towards the sun, and mist lies on the meadows. eye and p in world coordinates. */
 fn fog_between(eye: vec3f, p: vec3f) -> Fog {
-  let w = evening(); let v = p - eye; let len = max(length(v), 1e-4); let dir = v / len; let l = min(len, 900.0); let a = p - dir * l;
-  let e0 = exp(p.z * -.2); let e1 = exp(a.z * -.2); var depth = (.0006 + .0009 * (e0 + e1 + 4.0 * sqrt(e0 * e1)) / 6.0) * l; if (w > 0.0) { depth += ground_mist(p, dir, l) * (w * (1.0 - A.s.w)); }
-  let o = max(openness(p.xy) * .45 + openness((p.xy + a.xy) * .5) * .55, 1e-4); var f: Fog; f.amount = 1.0 - exp(-depth * F.fog); f.sky = mix(vec3f(.62, .665, .70), vec3f(.2728, .2376, .2068), w) * ((o * sqrt(sqrt(o)) * .93 + .035) * F.sky);
+  let w = evening(); let v = p - eye; let len = max(length(v), 1e-4); let dir = v / len; let l = min(len, 900.0); let clear = CLEAR_SKY && F.fog < .4; let a = p - dir * l;
+  let e0 = exp(max(p.z, 0.0) * -.2); let e1 = exp(max(a.z, 0.0) * -.2); var depth = (.0006 + .0009 * (e0 + e1 + 4.0 * sqrt(e0 * e1)) / 6.0) * select(l, 260.0 * (1.0 - exp(-l / 260.0)), clear);       // on a clear day the last fields must meet the painted hills behind them, which have their own air
+  if (w > 0.0) { depth += ground_mist(p, dir, l) * (w * (1.0 - A.s.w)); }
+  let o = max(openness(p.xy) * .45 + openness((p.xy + a.xy) * .5) * .55, 1e-4); var f: Fog; f.amount = 1.0 - exp(-depth * F.fog * (1 + select(0.0, 1.5, F.wood.z > 0) * F.land.w));      // warm countries: the haze begins right behind the first trees
+   f.sky = mix(mix(vec3f(.62, .665, .70), vec3f(.44, .54, .67), F.land.w), vec3f(.2728, .2376, .2068), w) * ((o * sqrt(sqrt(o)) * .93 + .035) * F.sky);
   let c = max(dot(dir, F.sunDir), 0.0); let c2 = c * c; let c4 = c2 * c2; let c8 = c4 * c4; f.sun = (sun_tint() * haze() + vec3f(.45, .279, .135) * w) * (pow(o, .8) * (c8 * c8 * c8 * c2 * 2.6 + c4 * c * .55 + .06)); return f;
 }
 
@@ -163,6 +222,8 @@ fn fog_apply(color: vec3f, rel: vec3f, shaft: f32) -> vec3f { let f = fog_betwee
 
 // ---------------------------------------------------------------- ground
 /** Sky light on road and ground, contact shadows of plants included, as irradiance / pi for the smooth surface: from the picture near the road, beyond 13 m from the last layer of the volume. lod = level of the picture (0 = 12.5 cm). */
+/** The light of the film was baked for its own open wood. Where another country has a closed one in its place (rain forest, maquis under umbrella pines, evergreen bush), it gets dark behind the first rows and below the crowns. d = metres beside the road. */
+fn wood_dark(d: f32, height: f32) -> f32 { if (CLEAR_SKY || F.wood.x > 0 || F.wood.z <= 0) { return 1; } return 1 - .66 * smoothstep(7.0, 18.0, abs(d)) * (1 - smoothstep(4.0, 13.0, height)); }
 fn ground_light(sd: vec2f, lod: f32) -> vec3f {
   let w = evening(); let a = abs(sd.y); let far = smoothstep(A.ground.w - 2.5, A.ground.w - .25, a); let s = min(stage_fold(sd.x), 1603.99); let l = min(lod, 4.0); let last = 1.0 - A.hs.y; var c = vec3f(0); var e = vec3f(0);
   if (far < 1.0) {
@@ -175,5 +236,5 @@ fn ground_light(sd: vec2f, lod: f32) -> vec3f {
     if (w > 0.0) { e = mix(e, textureSampleLevel(ambientVolume, linearClamp, vec3f(evening_uv(sd), last), 0.0).rgb, far); }
   }
   if (F.sun > w) { c = glow_on(c, A.up.g, F.sunDir.z, sun_tint() * (haze() * .174)); }
-  return (c * (closed_gain() * (1.0 - w)) + e * w) * F.sky;
+  return (c * (closed_gain() * (1.0 - w)) + e * w) * F.sky * wood_dark(sd.y, 0);
 }

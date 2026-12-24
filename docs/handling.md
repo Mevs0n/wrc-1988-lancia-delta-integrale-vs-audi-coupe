@@ -47,6 +47,18 @@ Slides on purpose at 80 km/h with help .5, largest angle:
 
 After letting go the tail is back in .7 to .9 s and does not swing over to the other side.
 
+## Beginner or not
+
+In front of the first drive the game asks a new driver; *Beginner* sets the help to 1. 300 people who never played, with the cars and grounds of the championship (`node test/feel.ts n=300 seed=1001 level=never help=.5,1 car=delta cover=snow`), help .5 → 1:
+
+| | arrive without a reset | middle time | beside the road |
+|---|---|---|---|
+| Lancia Delta, wet tarmac | 79 → 80 % | 77 → 74 s | 164 → 125 m |
+| Lancia Delta, snow | 60 → 70 % | 111 → 100 s | 437 → 341 m |
+| Audi quattro, wet tarmac | 62 → 74 % | 84 → 76 s | 203 → 147 m |
+
+The VARG gains most: 44 → 73 of 100 people. With the Lancia on wet tarmac the help changes little, that car is easy without it.
+
 ## What made the difference
 
 1. **A key asks for side force, not for a turning speed.** The first car held the turning speed that the road could carry, which is exactly what keeps a tail from coming out. Now the front wheels point where the front axle goes, the key adds the slip.

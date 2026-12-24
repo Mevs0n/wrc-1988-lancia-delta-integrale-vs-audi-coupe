@@ -5,6 +5,7 @@ import type { Vec3 } from '../core/math';
 import { GLASS_WGSL } from '../rain/glass';
 import { Rain, type GlassView, type RainInput } from '../rain/rain';
 import { WiperView } from '../rain/wiper_view';
+import { FORM_WGSL } from './forms';
 import { HDR, MOVE, depthState } from './layouts';
 import type { FrameInput } from './parts';
 import type { Renderer } from './renderer';
@@ -21,7 +22,7 @@ export class Windscreen {
 
   async load(loader: Loader) {
     const R = this.R, d = R.gpu.device; [this.rain, this.wiper] = await Promise.all([Rain.create(d, loader.base), WiperView.create(d, loader.base)]); const pane = this.wiper.pane;
-    const m = shader(d, `${SHARED}\n${common}\nconst PANE_LO = vec3f(${list(pane.lo)}); const PANE_SIZE = vec3f(${list(pane.size)});\n${GLASS_WGSL}\n${code}`, 'windscreen');
+    const m = shader(d, `${SHARED}\n${common}\n${FORM_WGSL}\nconst PANE_LO = vec3f(${list(pane.lo)}); const PANE_SIZE = vec3f(${list(pane.size)});\n${GLASS_WGSL}\n${code}`, 'windscreen');
     const layout = d.createPipelineLayout({ bindGroupLayouts: [R.frameLayout, R.car.car.layout, this.rain.layout] }), blend: GPUBlendState = { color: { srcFactor: 'one', dstFactor: 'one-minus-src-alpha' }, alpha: { srcFactor: 'zero', dstFactor: 'one' } };
     const pipe = (entry: 'pane' | 'shell') => d.createRenderPipelineAsync({ label: `windscreen ${entry}`, layout, vertex: { module: m, entryPoint: `${entry}_vertex`, buffers: [{ arrayStride: 20, attributes: [{ shaderLocation: 0, offset: 0, format: 'unorm16x4' }, { shaderLocation: 3, offset: 16, format: 'unorm16x2' }] }] }, fragment: { module: m, entryPoint: `${entry}_fragment`, targets: entry === 'shell' ? [{ format: HDR, blend }] : [{ format: HDR }, { format: MOVE, writeMask: 0 }] }, primitive: { cullMode: 'none' }, depthStencil: depthState(false) });
     [this.pipe, this.shellPipe] = await Promise.all([pipe('pane'), pipe('shell')]);

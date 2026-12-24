@@ -1,9 +1,10 @@
 /** Proof page for the outside of the car (public/assets/car/exterior*). A small renderer of its own, so that the files are tested alone; pipeline/car/out_ref.py renders the same views with Cycles.
  *    /test/car_out.html?view=lit | base | nrm | geo | orm | emit | prt | cavity | open | back      back = faces seen from behind in magenta, prt = light under an even white sky (sum of the 24 lobes), &lobe=3 = one lobe only
  *    &cam=34 | front | rear | side | left | r34 | wheel | chase | top | hero   (car_out_cams.json)   &lod=1   &ex=1 (exposure of `lit`)   &flat=1 (without the normal map)   &cull=0
- *    &lamps=head,aux,rear,brake,indicator,reverse   &steer=20 &spin=40 &heave=.05 (degrees, metres)   &sets=exterior,cabin,driver,wheel   &dir=/assets/car   &at=x,y,z &az= &el= &dist= &fov= (own camera: point, degrees, metres)
+ *    &lamps=head,aux,rear,brake,indicator,reverse   &steer=20 &spin=40 &heave=.05 (degrees, metres) &lids=0 (lamps in the bonnet shut)   &sets=exterior,cabin,driver,wheel   &dir=/assets/car   &at=x,y,z &az= &el= &dist= &fov= (own camera: point, degrees, metres)
  *  Mouse: drag = turn around the car, wheel = distance. The light is the sky of the film (car_out_sky.ts) above a ground of albedo .12. */
 import { loadPack } from '../src/core/pack';
+import { FORM_WGSL, formOf } from '../src/render/forms';
 import CAMS from './car_out_cams.json';
 import { SKY } from './car_out_sky';
 
@@ -16,7 +17,8 @@ const move = (t: V3): M4 => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0
 const rot = (axis: number, a: number): M4 => { const c = Math.cos(a), s = Math.sin(a), m = move([0, 0, 0]), i = (axis + 1) % 3, j = (axis + 2) % 3; m[i * 4 + i] = c; m[i * 4 + j] = s; m[j * 4 + i] = -s; m[j * 4 + j] = c; return m; };
 const sub = (a: V3, b: V3) => a.map((x, i) => x - b[i]), dot = (a: V3, b: V3) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], cross = (a: V3, b: V3) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], unit = (a: V3) => { const l = Math.hypot(...a); return a.map(x => x / l); };
 
-const WGSL = /* wgsl */`
+const FORM = formOf(q.has('plain') ? '' : q.get('dir') ?? ''), four = (a: number[]) => `vec4f(${a.map(x => x.toFixed(5)).join(', ')})`;
+const WGSL = `const FA = ${four(FORM.slice(0, 4))}; const FB = ${four(FORM.slice(4))};\n` + FORM_WGSL + /* wgsl */`
 struct Un { vp: mat4x4f, eye: vec4f, opt: vec4f, ground: vec4f, gbox: vec4f, ray0: vec4f, ray1: vec4f, ray2: vec4f }                               // opt: view, exposure, lobe, flat
 struct Node { r0: vec4f, r1: vec4f, r2: vec4f, lo: vec4f, size: vec4f }
 @group(0) @binding(0) var<uniform> U: Un; @group(0) @binding(1) var<storage, read> nodes: array<Node>; @group(0) @binding(2) var S: sampler; @group(0) @binding(3) var<uniform> L: array<vec4f, 48>; @group(0) @binding(4) var env: texture_2d<f32>; @group(0) @binding(5) var W: sampler; @group(0) @binding(6) var shade: texture_2d<f32>;
@@ -27,7 +29,7 @@ fn oct(e: vec2f) -> vec3f { var n = vec3f(e, 1 - abs(e.x) - abs(e.y)); let t = m
 struct Vo { @builtin(position) pos: vec4f, @location(0) p: vec3f, @location(1) n: vec3f, @location(2) t: vec4f, @location(3) uv: vec2f }
 @vertex fn vs(@location(0) v: vec4f, @location(1) nq: vec2f, @location(2) tq: vec4f, @location(3) uv: vec2f) -> Vo {
   let N = nodes[u32(D.a.x)]; let p = vec4f(N.lo.xyz + N.size.xyz * v.xyz, 1); let n = oct(nq); let t = oct(tq.xy); var o: Vo; o.p = vec3f(dot(N.r0, p), dot(N.r1, p), dot(N.r2, p));
-  o.n = vec3f(dot(N.r0.xyz, n), dot(N.r1.xyz, n), dot(N.r2.xyz, n)); o.t = vec4f(dot(N.r0.xyz, t), dot(N.r1.xyz, t), dot(N.r2.xyz, t), sign(tq.z)); o.uv = uv; o.pos = U.vp * vec4f(o.p, 1); return o;
+  o.n = vec3f(dot(N.r0.xyz, n), dot(N.r1.xyz, n), dot(N.r2.xyz, n)); o.t = vec4f(dot(N.r0.xyz, t), dot(N.r1.xyz, t), dot(N.r2.xyz, t), sign(tq.z)); if (any(FA != vec4f(0)) || FB.x != 0) { o.n = form_normal(o.p, o.n, FA, FB); o.p = form(o.p, FA, FB); } o.uv = uv; o.pos = U.vp * vec4f(o.p, 1); return o;
 }
 fn sky(d: vec3f, rough: f32) -> vec3f { let c = textureSampleLevel(env, W, vec2f(.5 + atan2(d.x, d.y) / 6.2831853, .5 - asin(clamp(d.z, -1, 1)) / 3.1415927), max(rough * 7.0 - .3, 0)).rgb; return mix(U.ground.rgb, c, smoothstep(-.01 - rough * .5, .01 + rough * .5, d.z)); }
 fn F(c: f32) -> f32 { return .04 + .96 * pow(1 - c, 5.0); }
@@ -112,7 +114,7 @@ async function main() {
 
   // ---------------------------------------------------------------- pose, camera, picture
   const steer = -num('steer', 0) * rad, spin = -num('spin', 0) * rad, heave = num('heave', 0), nd = new Float32Array(nodes.length * 20);
-  nodes.forEach((n, i) => { const c = n.pivot ?? [0, 0, 0], left = n.name.endsWith('l'); let m = move([0, 0, 0]); if (/^(wheel|hub)_/.test(n.name)) { m = move([0, 0, heave]); if (n.name.includes('_f')) m = mul(m, rot(2, steer)); if (n.name.startsWith('wheel_')) m = mul(m, rot(0, spin)); } if (n.name.startsWith('arm_')) m = rot(1, (left ? 1 : -1) * Math.asin(heave / .37));
+  nodes.forEach((n, i) => { const c = n.pivot ?? [0, 0, 0], left = n.name.endsWith('l'); let m = move([0, 0, 0]); if (/^(wheel|hub)_/.test(n.name)) { m = move([0, 0, heave]); if (n.name.includes('_f')) m = mul(m, rot(2, steer)); if (n.name.startsWith('wheel_')) m = mul(m, rot(0, spin)); } if (n.name === 'popup') m = move([0, -.34 * (1 - num('lids', 1)), num('lids', 1) > 0 ? -.23 * (1 - num('lids', 1)) : -50]); if (n.name.startsWith('arm_')) m = rot(1, (left ? 1 : -1) * Math.asin(heave / .37));
     const w = mul(mul(move(c), m), move(c.map((x: number) => -x))); for (let r = 0; r < 3; r++) for (let k = 0; k < 4; k++) nd[i * 20 + r * 4 + k] = w[k * 4 + r]; nd.set([...n.lo, 0, ...n.size, 0], i * 20 + 12); });
   const un = d.createBuffer({ size: 176, usage: 72 }), g0 = d.createBindGroup({ layout: l0, entries: [{ binding: 0, resource: { buffer: un } }, { binding: 1, resource: { buffer: buf(nd, 128) } }, { binding: 2, resource: S }, { binding: 3, resource: { buffer: buf(lobes, 64) } }, { binding: 4, resource: env.createView() }, { binding: 5, resource: wrap }, { binding: 6, resource: shade.createView() }] });
   const pm = d.createShaderModule({ code: POST }), show = d.createRenderPipeline({ layout: 'auto', vertex: { module: pm }, fragment: { module: pm, targets: [{ format: fmt }] } }), pq = buf(new Float32Array([view, 0, 0, 0]), 64);

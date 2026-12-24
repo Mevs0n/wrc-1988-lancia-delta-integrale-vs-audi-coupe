@@ -1,6 +1,9 @@
 /** The car in the picture. From the driver's seat it is a layer of its own over the finished world: bonnet, then the wet glass, then cabin and driver. From outside it stands in the world like everything else. */
 import { bufferOf, shader, target } from '../core/gpu';
 import { halton, mat4, transformPoint, type Mat4 } from '../core/math';
+import { Hand } from './reach';
+import { Crew } from './crew';
+import { Notebook } from '../game/notebook';
 import type { Loader } from '../core/loader';
 import { Car, SETS, type CarView, type DrawKind } from './car';
 import { MotionBlur } from './motion_blur';
@@ -14,20 +17,27 @@ import hullCode from './wgsl/hull.wgsl?raw';
 import taaCode from './wgsl/cabin_taa.wgsl?raw';
 
 /** Rows of the picture (0 = top) in which bonnet, lamps and mirrors can be seen from the seat. */
-const BONNET = [0, .72];
-const SHADOW = 2048, MASK_W = 480, MASK_H = 270, SOLID: DrawKind[] = ['opaque', 'mirror', 'lamp', 'emissive', 'led', 'screen', 'cutout', 'visor'];
+const BONNET = [0, .72], BONNET_EYES = [0, .95];
+/** Areas inside dashboard, roof and doors: hide the world behind the cabin before anything expensive is drawn. Whatever the eye in the car, something opaque of the cabin lies in front of them (tested with rays from the places of cameras.ts). */
+const HULL = [
+  [[-.60, -.90, 1.475], [.60, -.90, 1.475], [.58, .16, 1.468], [-.58, .16, 1.468]], [[-.68, .62, .862], [.68, .62, .862], [.68, .62, .24], [-.68, .62, .24]], [[-.64, .48, .85], [.64, .48, .85], [.64, .74, .85], [-.64, .74, .85]],
+  ...[-.765, .765].map(x => [[x, -.60, .86], [x, .60, .86], [x, .60, .30], [x, -.60, .30]]),
+];
+/** What the driver does not see of himself. */
+const OWN_HEAD = ['head', 'lead', 'head_ball'];
+const SHADOW = 2048, /* powers of two: the levels of any other size lose their last column, and what stood there was taken for hidden */ MASK_W = 512, MASK_H = 256, SOLID: DrawKind[] = ['opaque', 'mirror', 'lamp', 'emissive', 'led', 'screen', 'cutout', 'visor'];
 const sub = (t: GPUTexture, m = 0) => t.createView({ baseMipLevel: m, mipLevelCount: 1 });
 
 export class CarLayer {
-  readonly car: Car; private uniform: GPUBuffer; private data = new Float32Array(64); private ints = new Uint32Array(this.data.buffer); readonly shadow: GPUTexture; private lobes: GPUBuffer; private cube: GPUTexture; private pano: GPUTexture; private screen: GPUTexture; private spare: GPUTexture; private noShadow: GPUTexture;
+  readonly car: Car; private uniform: GPUBuffer; private data = new Float32Array(120); private crew = new Crew(); private book = new Notebook(); private data8 = new Uint8Array(this.data.buffer); private ints = new Uint32Array(this.data.buffer); readonly shadow: GPUTexture; private lobes: GPUBuffer; private cube: GPUTexture; private pano: GPUTexture; private screen: GPUTexture; private spare: GPUTexture; private noShadow: GPUTexture;
   private view: WorldView; private group!: GPUBindGroup; private groupBack!: GPUBindGroup; private groupShadow!: GPUBindGroup; private stale = true; private W = 0; private H = 0; private scene!: GPUTexture; private behind!: GPUTexture; private depth!: GPUTexture; private hist!: [GPUTexture, GPUTexture]; private histOut!: [GPUTexture, GPUTexture]; /** how far each point of the cabin has moved in the picture since the last frame (uv) */ move!: GPUTexture; private blur: MotionBlur; private sharp!: GPUTexture;
-  private taaLayout: GPUBindGroupLayout; private taaPipe: GPURenderPipeline; private taaBuf: GPUBuffer; private taaGroups: (GPUBindGroup | null)[] = [null, null, null, null]; private steerWas = 0; private prevCar = mat4.create(); private prevCam = [0, 0, 0]; private prevProj = mat4.create(); private fresh = true; private pulled = [0, 0];
+  private taaLayout: GPUBindGroupLayout; private taaPipe: GPURenderPipeline; private taaBuf: GPUBuffer; private taaGroups: (GPUBindGroup | null)[] = [null, null, null, null]; private steerWas = 0; /** lamps that come up out of the bonnet: 0 = shut, 1 = up */ private lids = -1; /** the row of big lamps for the night, once the body is loaded */ private pod: boolean | null = null; private bigLamps() { const body = this.car.sets.get('exterior'); return this.pod ??= body ? !!body.meta.nodes.find((n: any) => n.name === 'popup')?.draws.some((d: any) => d.light === 'aux') : null; } private prevCar = mat4.create(); private prevCam = [0, 0, 0]; private prevProj = mat4.create(); private fresh = true; private pulled = [0, 0]; private hand = new Hand(); private reachWas = 0;
   private hullVb: GPUBuffer | null = null; private hullIb!: GPUBuffer; private hullCount = 0; private hullPipe!: GPURenderPipeline; private maskPipe!: GPURenderPipeline; private growPipe!: GPURenderPipeline; private downPipe!: GPURenderPipeline; private maskLayout: GPUBindGroupLayout; private mask: GPUTexture; private maskRaw: GPUTexture; private maskGroups: GPUBindGroup[] = [];
-  /** camera in car space, set in prepare() */ readonly eye = [0, 0, 0]; /** the hull is made for looking forward: turned further away than this (rad, to the right) it would hang in the side windows */ private hullFits = false; /** where the view goes, rad to the right of the car's nose */ yaw = 0; private static readonly AHEAD = [-.46, -.03]; /** wet windscreen and wiper, when they are loaded */ wet: Windscreen | null = null; private cubeView: GPUTextureView; private behindView!: GPUTextureView; private worldView: { t: GPUTexture; v: GPUTextureView } | null = null;
-  readonly options = { hull: true, screenGain: 1.3, shadowLod: 0 };
+  /** camera in car space, set in prepare() */ readonly eye = [0, 0, 0]; /** where the view goes, rad to the right of the car's nose */ yaw = 0; /** wet windscreen and wiper, when they are loaded */ wet: Windscreen | null = null; private cubeView: GPUTextureView; private behindView!: GPUTextureView; private worldView: { t: GPUTexture; v: GPUTextureView } | null = null;
+  readonly options = { hull: true, screenGain: 1.3, /** light of the soft lamps in the cabin, times the usual */ soft: 1, shadowLod: 0, /** the thinner shape of cabin, driver and co-driver for weak computers (level 2 of car.ts), about 40 % of the triangles */ thin: false };
 
   constructor(private R: Renderer) {
-    const gpu = R.gpu, d = gpu.device, { tex, uni, sto } = entry, U = GPUBufferUsage; this.car = new Car(gpu, R.frameLayout, SHARED); this.uniform = d.createBuffer({ size: 256, usage: U.UNIFORM | U.COPY_DST, label: 'car' }); this.shadow = target(d, { w: SHADOW, h: SHADOW, format: DEPTH, label: 'car shadow' }); this.noShadow = target(d, { w: 4, h: 4, format: DEPTH, label: 'no shadow' });
+    const gpu = R.gpu, d = gpu.device, { tex, uni, sto } = entry, U = GPUBufferUsage; this.car = new Car(gpu, R.frameLayout, SHARED); this.uniform = d.createBuffer({ size: 480, usage: U.UNIFORM | U.COPY_DST, label: 'car' }); this.shadow = target(d, { w: SHADOW, h: SHADOW, format: DEPTH, label: 'car shadow' }); this.noShadow = target(d, { w: 4, h: 4, format: DEPTH, label: 'no shadow' });
     this.cube = target(d, { w: 1, h: 1, layers: 6, format: HDR }); this.cubeView = this.cube.createView({ dimension: 'cube' }); this.pano = target(d, { w: 1, h: 1, format: HDR }); this.spare = target(d, { w: 1, h: 1, format: HDR }); this.screen = target(d, { w: 1024, h: 518, mips: 6, format: 'rgba8unorm-srgb', usage: 4 | 2 | 16, label: 'display' });
     const f = new Float32Array(96 * 4); for (let i = 0; i < 24; i++) { const az = (i % 8) * Math.PI / 4, el = [-.436, .14, .785][i >> 3], v = [.05, .3, .5][i >> 3]; f.set([v, v, v, v], i * 4); f.set([v, v, v, v], (72 + i) * 4); f.set([Math.sin(az) * Math.cos(el), Math.cos(az) * Math.cos(el), Math.sin(el), 0], (24 + i) * 4); } this.lobes = bufferOf(d, f, U.STORAGE, 'lobes stand-in');
     this.view = R.addView({ name: 'cabin', target: 'main', scatter: null });
@@ -37,9 +47,10 @@ export class CarLayer {
   }
 
   async load(loader: Loader) {
-    const R = this.R, d = R.gpu.device; await Promise.all(SETS.map(n => this.car.load(loader, R.textures, n).catch(e => console.warn('car part missing:', n, String(e))))); const cabin = await loader.pack(`${this.car.folder}/cabin.pack`).catch(() => null);
-    if (cabin?.has('occ_vb')) {
-      const ib = await cabin.get<Uint16Array | Uint32Array>('occ_ib'), h = shader(d, SHARED + hullCode, 'hull'); this.hullVb = bufferOf(d, await cabin.bytes('occ_vb'), GPUBufferUsage.VERTEX, 'hull'); this.hullIb = bufferOf(d, new Uint32Array(ib), GPUBufferUsage.INDEX, 'hull'); this.hullCount = ib.length;
+    const R = this.R, d = R.gpu.device; await Promise.all(SETS.map(n => this.car.load(loader, R.textures, n).catch(e => console.warn('car part missing:', n, String(e)))));
+    {
+      const v: number[] = [], ib: number[] = []; for (const q of HULL) { const k = v.length / 3; v.push(...q.flat()); ib.push(k, k + 1, k + 2, k, k + 2, k + 3); }
+      const h = shader(d, SHARED + hullCode, 'hull'); this.hullVb = bufferOf(d, new Float32Array(v), GPUBufferUsage.VERTEX, 'hull'); this.hullIb = bufferOf(d, new Uint32Array(ib), GPUBufferUsage.INDEX, 'hull'); this.hullCount = ib.length;
       const buffers: GPUVertexBufferLayout[] = [{ arrayStride: 12, attributes: [{ shaderLocation: 0, offset: 0, format: 'float32x3' }] }], l0 = d.createPipelineLayout({ bindGroupLayouts: [R.frameLayout] }), l1 = d.createPipelineLayout({ bindGroupLayouts: [R.frameLayout, this.maskLayout] });
       this.hullPipe = d.createRenderPipeline({ label: 'hull', layout: l0, vertex: { module: h, entryPoint: 'hull', buffers }, fragment: { module: h, entryPoint: 'hull_nothing', targets: [{ format: HDR, writeMask: 0 }] }, primitive: { cullMode: 'none' }, depthStencil: depthState() });
       this.maskPipe = d.createRenderPipeline({ label: 'mask', layout: l0, vertex: { module: h, entryPoint: 'hull', buffers }, fragment: { module: h, entryPoint: 'hull_mask', targets: [{ format: 'r8unorm' }] }, primitive: { cullMode: 'none' } });
@@ -68,20 +79,21 @@ export class CarLayer {
     if (s) {
       const turn = -s.steerWheel * rad; for (const n of ['hands', 'rim', 'screen_spin']) c.pose(n, 0, 0, turn);
       // the right paddle shifts up, the left one down: pulled for a moment
-      for (const e of i.events ?? []) if (e.type === 'shiftUp') this.pulled[1] = 1; else if (e.type === 'shiftDown') this.pulled[0] = 1;
-      for (const k of [0, 1]) { const x = this.pulled[k]; c.pull(k ? 'paddle_r' : 'paddle_l', (k ? -1 : 1) * .16 * Math.sin(Math.PI * x) ** 2, turn); this.pulled[k] = Math.max(0, x - i.dt / .16); } c.pose('head', s.headPitch, s.headRoll, -s.headYaw); c.pose('shifter', s.shifter); c.pose('handbrake', s.handbrake * .35);
+      let changed = 0; for (const e of i.events ?? []) if (e.type === 'shiftUp') { this.pulled[1] = 1; changed = 1; } else if (e.type === 'shiftDown') { this.pulled[0] = 1; changed = -1; }
+      for (const k of [0, 1]) { const x = this.pulled[k]; c.pull(k ? 'paddle_r' : 'paddle_l', (k ? -1 : 1) * .16 * Math.sin(Math.PI * x) ** 2, turn); this.pulled[k] = Math.max(0, x - i.dt / .16); } const w = this.crew, [a, b] = [w.driver.at, w.mate.at]; w.step(s, i.events, i.dt); c.pose('head', s.headPitch, s.headRoll, -s.headYaw, a[0], a[1], a[2]); c.pose('head_ball', s.headPitch, s.headRoll, -s.headYaw, a[0], a[1], a[2]); c.pose('mate_head', w.pitch, w.roll, -w.yaw, b[0], b[1], b[2]); if (c.period) { this.hand.step(changed, s.gear, i.dt); c.pose('shifter', this.hand.rx, this.hand.ry); } else c.pose('shifter', s.shifter); c.pose('handbrake', s.handbrake * .35);
       (['fl', 'fr', 'rl', 'rr'] as const).forEach((n, k) => { const w = s.wheels[k], up = Math.min(w.heave, .1); c.pose('hub_' + n, 0, 0, -w.steer, 0, 0, up); c.pose('wheel_' + n, -w.spin); c.pose('arm_' + n, 0, (k & 1 ? -1 : 1) * Math.asin(Math.max(-.4, Math.min(.4, up / .37)))); c.pose('flap_' + n, -Math.min(.55, (i.speed / 30) ** 2 * .42) - Math.sin(i.time * (31 + k * 3)) * .05 * Math.min(1, i.speed / 25)); });
     }
+    const pod = this.bigLamps(), up = (pod ? i.sky < .1 : i.rain > .02 || i.sky < .6) ? 1 : 0; this.lids = pod || this.lids < 0 || i.cut ? up : this.lids + Math.max(-i.dt / .7, Math.min(i.dt / .7, up - this.lids)); c.pose('popup', 0, 0, 0, 0, -.34 * (1 - this.lids), this.lids > 0 ? -.23 * (1 - this.lids) : -50);                 // lamps of the bonnet: up in the rain, at dusk and at night; the row of big lamps (pod): on the car only at night; shut they are out of sight, one could see them through the air intake
     c.upload(); const inv = mat4.invRigid(mat4.create(), i.car), eye = transformPoint(inv, [i.camera[12], i.camera[13], i.camera[14]]); this.eye[0] = eye[0]; this.eye[1] = eye[1]; this.eye[2] = eye[2];
-    const z = i.camera, w = i.car, to = Math.atan2(-(z[8] * w[0] + z[9] * w[1] + z[10] * w[2]), -(z[8] * w[4] + z[9] * w[5] + z[10] * w[6])); this.yaw = to; this.hullFits = to > CarLayer.AHEAD[0] && to < CarLayer.AHEAD[1];
+    const z = i.camera, w = i.car, to = Math.atan2(-(z[8] * w[0] + z[9] * w[1] + z[10] * w[2]), -(z[8] * w[4] + z[9] * w[5] + z[10] * w[6])); this.yaw = to;
     const l = [0, 1, 2].map(k => i.sunDir[0] * i.car[k * 4] + i.sunDir[1] * i.car[k * 4 + 1] + i.sunDir[2] * i.car[k * 4 + 2]), cam = mat4.lookAlong(mat4.create(), [l[0] * 6, .1 + l[1] * 6, .75 + l[2] * 6], [-l[0], -l[1], -l[2]], [0, 0, 1]), m = mat4.mul(mat4.create(), mat4.ortho(mat4.create(), -2.6, 2.6, -2.6, 2.6, 3, 9), mat4.invRigid(mat4.create(), cam));
     const f = this.data, morph = (s?.steerWheel ?? 0), angles = this.car.sets.get('driver')?.meta.morph?.angles; let at = 0; if (angles) { const a = Math.min(Math.max(morph, angles[0]), angles[angles.length - 1]); while (at + 2 < angles.length && angles[at + 1] <= a) at++; at += (a - angles[at]) / (angles[at + 1] - angles[at]); }
-    f.set([...eye, i.cockpit ? .8 * (.34 + .95 * R.ambient.openAt(i.car[12] + i.car[4] * 6, i.car[13] + i.car[5] * 6)) : 0, ...l, i.sun, ...i.sunColor, at]); f.set(m, 12); const rpm = s?.rpm ?? 0; this.ints[28] = rpm > 5200 ? (1 << Math.min(10, Math.ceil((rpm - 5200) / 260))) - 1 : 0; f[29] = this.options.screenGain; f[30] = i.rain; f[31] = s && s.brake > .05 ? 1 : 0; f.set([0, .25, 1.05, 0, ...this.prevCam, .2], 32);
+    f.set([...eye, i.cockpit ? .8 * (i.sky < .1 ? .05 : 1) * this.options.soft * (.34 + .95 * R.ambient.openAt(i.car[12] + i.car[4] * 6, i.car[13] + i.car[5] * 6)) : 0, ...l, i.sun, ...i.sunColor, at]); f.set(m, 12); const rpm = s?.rpm ?? 0; this.ints[28] = rpm > 5200 ? (1 << Math.min(10, Math.ceil((rpm - 5200) / 260))) - 1 : 0; f[29] = this.options.screenGain; f[30] = i.rain; f[31] = s && s.brake > .05 ? 1 : 0; f.set([0, .25, 1.05, 0, ...this.prevCam, .2], 32);
     if (i.cockpit) {
       const n = R.frame % 16 + 1, v = this.view.data; v.set(i.camera, { tanX: i.tanX, tanY: i.tanY, near: .04 }, this.W, this.H, halton(n, 2) - .5, halton(n, 3) - .5, 0, 1); R.writeView(this.view.slot);
       const pc = this.prevCar, back = mat4.create(), rot = mat4.copy(mat4.create(), pc); rot[12] = rot[13] = rot[14] = 0; mat4.mul(back, rot, mat4.translation(mat4.create(), -this.prevCam[0], -this.prevCam[1], -this.prevCam[2])); f.set(mat4.mul(back, this.prevProj, back), 40); q.writeBuffer(this.taaBuf, 0, new Float32Array([this.fresh || i.cut ? 1 : 0, 0, 0, 0])); this.fresh = false; mat4.copy(this.prevProj, v.still);
     } else this.fresh = true;
-    f[56] = this.steerWas; this.steerWas = at; q.writeBuffer(this.uniform, 0, f);
+    f[56] = this.steerWas; this.steerWas = at; f[57] = this.hand.reach; f[58] = i.cut ? this.hand.reach : this.reachWas; this.reachWas = this.hand.reach; f.set(this.hand.knob, 60); f.set(this.car.form, 64); f[70] = this.whole() ? 1 : this.car.sets.get('exterior')?.meta.whole === false ? .6 : 0; f[71] = i.cockpit ? 0 : 1; for (const [k, q] of [this.crew.driver.at, this.crew.driver.was, this.crew.mate.at, this.crew.mate.was].entries()) f.set(q, 72 + k * 4); if (i.notes && this.book.open(i.notes, i.noteAt ?? 0, !!i.blind)) this.data8.set(this.book.signs, 88 * 4); f[87] = i.notes ? this.book.line + 1 : 0; q.writeBuffer(this.uniform, 0, f);
     mat4.copy(this.prevCar, i.car); this.prevCam = [...eye]; if (this.stale) this.bind();
   }
   private bind() {
@@ -92,25 +104,29 @@ export class CarLayer {
   /** Shadow of the car on itself, before anything uses it. */
   encodeShadow(enc: GPUCommandEncoder, i: FrameInput) {
     if (i.sun <= 0 || !this.car.sets.size) return; const p = enc.beginRenderPass({ label: 'car shadow', colorAttachments: [], depthStencilAttachment: { view: this.shadow.createView(), depthLoadOp: 'clear', depthClearValue: 0, depthStoreOp: 'store' }, timestampWrites: this.R.timer.pass('car shadow') });
-    this.car.draw(p, this.R.group, [this.view.slot * VIEW_BYTES], this.groupShadow, { sets: ['cabin', 'driver', 'wheel', 'exterior'], lod: this.options.shadowLod, hero: false, kinds: ['opaque', 'lamp', 'mirror'] }, [], { depthOnly: true }); p.end();
+    this.car.draw(p, this.R.group, [this.view.slot * VIEW_BYTES], this.groupShadow, { sets: i.cockpit ? ['cabin', 'driver', 'wheel', 'exterior'] : [...this.inner(), 'exterior'], lod: Math.max(this.options.shadowLod, !i.cockpit && Math.hypot(i.camera[12] - i.car[12], i.camera[13] - i.car[13]) > 14 ? 1 : 0), hero: false, kinds: ['opaque', 'lamp', 'mirror'] }, [], { depthOnly: true }); p.end();
   }
   /** Which parts of the picture are window: for choosing the plants. */
   encodeMask(enc: GPUCommandEncoder, i: FrameInput) {
-    const R = this.R, sv = R.main.scatter!; if (!this.hullVb || !i.cockpit || !this.options.hull || !this.hullFits) { if (sv.maskTexture) R.scatter.setMask(sv, null); return; } if (!sv.maskTexture) R.scatter.setMask(sv, this.mask);
+    const R = this.R, sv = R.main.scatter!; if (!this.hullVb || !i.cockpit || !this.options.hull) { if (sv.maskTexture) R.scatter.setMask(sv, null); return; } if (!sv.maskTexture) R.scatter.setMask(sv, this.mask);
     const off = [R.main.slot * VIEW_BYTES], p = enc.beginRenderPass({ label: 'windows', colorAttachments: [{ view: this.maskRaw.createView(), loadOp: 'clear', storeOp: 'store', clearValue: [1, 1, 1, 1] }] }); p.setPipeline(this.maskPipe); p.setBindGroup(0, R.group, off); p.setVertexBuffer(0, this.hullVb); p.setIndexBuffer(this.hullIb, 'uint32'); p.drawIndexed(this.hullCount); p.end();
     for (let k = 0; k < this.maskGroups.length; k++) { const q = enc.beginRenderPass({ label: 'windows', colorAttachments: [{ view: sub(this.mask, k), loadOp: 'clear', storeOp: 'store' }] }); q.setPipeline(k ? this.downPipe : this.growPipe); q.setBindGroup(0, R.group, off); q.setBindGroup(1, this.maskGroups[k]); q.draw(3); q.end(); }
   }
 
+  private whole() { return !!this.car.sets.get('exterior')?.meta.whole; }
+  /** What stands inside the body when it is seen from outside. */
+  private inner(): CarView['sets'] { return this.whole() ? ['driver', 'wheel', 'mate'] : ['cabin', 'driver', 'wheel', 'mate']; }
+
   /** In the world: the hull when we sit inside, the whole car when we look at it. */
   part(): WorldPart {
     const draw = (pass: GPURenderPassEncoder, v: WorldView, sets: CarView['sets'], kinds: DrawKind[], lod: number) => this.car.draw(pass, this.R.group, [v.slot * VIEW_BYTES], this.groupBack, { sets, lod, hero: false, kinds }, [HDR], { frontFace: v.frontFace });
-    const seen = (v: WorldView) => !this.R.input!.cockpit && (v.target === 'main' || v.target === 'mirror') && this.car.sets.size > 0, INNER: CarView['sets'] = ['cabin', 'driver', 'wheel'];
+    const seen = (v: WorldView) => !this.R.input!.cockpit && (v.target === 'main' || v.target === 'mirror') && this.car.sets.size > 0;
     return { name: 'car', draw: (pass, v) => {
-      const i = this.R.input!; if (i.cockpit && v.target === 'main') { if (!this.hullVb || !this.options.hull || !this.hullFits) return; pass.setPipeline(this.hullPipe); pass.setVertexBuffer(0, this.hullVb); pass.setIndexBuffer(this.hullIb, 'uint32'); pass.drawIndexed(this.hullCount); return; }
-      if (!seen(v)) return; const far = Math.hypot(i.camera[12] - i.car[12], i.camera[13] - i.car[13]) > 14 || v.target === 'mirror'; draw(pass, v, ['exterior'], SOLID, far ? 1 : 0); draw(pass, v, INNER, SOLID, 1);      // through the windows the simple cabin is enough
+      const i = this.R.input!; if (i.cockpit && v.target === 'main') { if (!this.hullVb || !this.options.hull) return; pass.setPipeline(this.hullPipe); pass.setVertexBuffer(0, this.hullVb); pass.setIndexBuffer(this.hullIb, 'uint32'); pass.drawIndexed(this.hullCount); return; }
+      if (!seen(v)) return; const far = Math.hypot(i.camera[12] - i.car[12], i.camera[13] - i.car[13]) > 14 || v.target === 'mirror'; draw(pass, v, ['exterior'], SOLID, far ? 1 : 0); draw(pass, v, this.inner(), SOLID, 1);      // through the windows the simple cabin is enough
     }, late: (pass, v) => {
-      if (!seen(v) || v.target !== 'main') return; const i = this.R.input!, lod = Math.hypot(i.camera[12] - i.car[12], i.camera[13] - i.car[13]) > 14 ? 1 : 0; this.wet?.shell(pass, [v.slot * VIEW_BYTES], this.groupBack, this.behindView, this.cubeView);
-      draw(pass, v, INNER, ['glass'], 1); draw(pass, v, ['exterior'], ['glass', 'print'], lod);                         // print: tells the motion blur that the lettering belongs to the car
+      if (!seen(v) || v.target !== 'main') return; const i = this.R.input!, lod = Math.hypot(i.camera[12] - i.car[12], i.camera[13] - i.car[13]) > 14 ? 1 : 0; if (!this.whole()) this.wet?.shell(pass, [v.slot * VIEW_BYTES], this.groupBack, this.behindView, this.cubeView);
+      draw(pass, v, this.inner(), ['glass'], 1); draw(pass, v, ['exterior'], ['glass', 'print'], lod);                         // print: tells the motion blur that the lettering belongs to the car
     } };
   }
 
@@ -126,10 +142,10 @@ export class CarLayer {
     // what lies behind the glass: the world, bonnet, lamps, mirrors, wiper
     const wet = this.wet; if (this.worldView?.t !== world) this.worldView = { t: world, v: sub(world) }; wet?.prepare(enc, i, this.W, this.H, this.cubeView);
     let p = pass('bonnet', this.behindView, 'clear', true); R.blitInto(p, this.worldView.v, off); this.car.draw(p, R.group, off, this.groupBack, { sets: ['exterior'], lod: 0, hero: true, kinds: SOLID }, fmt); p.end();
-    const y0 = Math.floor(this.H * BONNET[0]), y1 = Math.ceil(this.H * BONNET[1]), out = smooth(1, this.behindView, this.histOut, 'bonnet taa', [0, y0, this.W, y1 - y0]); enc.copyTextureToTexture({ texture: out, origin: [0, y0] }, { texture: this.behind, origin: [0, y0] }, [this.W, y1 - y0]);
+    const rows = i.eyes ? BONNET_EYES : BONNET, y0 = Math.floor(this.H * rows[0]), y1 = Math.ceil(this.H * rows[1]), out = smooth(1, this.behindView, this.histOut, 'bonnet taa', [0, y0, this.W, y1 - y0]); enc.copyTextureToTexture({ texture: out, origin: [0, y0] }, { texture: this.behind, origin: [0, y0] }, [this.W, y1 - y0]);
     for (const f of R.over) f(enc, i, this.behind, this.depth); if (wet) { p = pass('wiper', this.behindView, 'load'); wet.outside(p); p.end(); }
     for (let m = 1; m < this.behind.mipLevelCount; m++) R.down(enc, this.behind, m); wet?.behind(enc, this.behindView, this.worldView.v, this.W, this.H);
-    p = pass('cabin', this.scene.createView(), 'clear', true); R.blitInto(p, this.behindView, off); this.car.draw(p, R.group, off, this.group, { sets: ['wheel', 'driver', 'cabin'], lod: 0, hero: true, kinds: SOLID }, fmt); wet?.glass(p, off, this.group, this.behindView, this.cubeView); this.car.draw(p, R.group, off, this.group, { sets: ['cabin', 'exterior'], lod: 0, hero: true, kinds: ['glass'], without: wet?.rain ? 'body_drops' : undefined }, fmt); wet?.rain?.sides(p, fmt); p.end();
+    p = pass('cabin', this.scene.createView(), 'clear', true); R.blitInto(p, this.behindView, off); this.car.draw(p, R.group, off, this.group, { sets: ['wheel', 'driver', 'mate', 'cabin'], lod: this.options.thin ? 2 : 0, hero: false, kinds: SOLID, hide: i.eyes ? OWN_HEAD : [] }, fmt); wet?.glass(p, off, this.group, this.behindView, this.cubeView); this.car.draw(p, R.group, off, this.group, { sets: ['cabin', 'exterior'], lod: 0, hero: true, kinds: ['glass'], without: wet?.rain ? 'body_drops' : undefined }, fmt); wet?.rain?.sides(p, fmt); p.end();
     const seen = smooth(0, this.scene.createView(), this.hist, 'cabin taa'); return this.blur.encode(enc, seen, this.move, this.depth, this.sharp, MotionBlur.open(i), this.view.slot);
   }
 }

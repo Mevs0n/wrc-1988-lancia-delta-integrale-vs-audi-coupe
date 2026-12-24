@@ -2,5 +2,5 @@
 import { UI, loadSettings } from './index';
 
 const none = () => {}, why = 'This browser has no WebGPU.';
-new UI(document.body, loadSettings(), { start: none, restart: none, resume: none, menu: none, replay: none, settings: none, fullscreen: none }, { test: true }).unsupported(why);
+new UI(document.body, loadSettings(), { restart: none, resume: none, menu: none, replay: none, settings: none, fullscreen: none, stage: none }, { test: true }).unsupported(why);
 (window as any).__fail = why;

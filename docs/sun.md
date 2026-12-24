@@ -57,6 +57,8 @@ python3 pipeline/sun/atlas.py tag=final                                         
 
 The soft light of the evening under the second sun (`evening.pack`, fifth strip of `ground_light.avif`) is still an estimate. To take in the real one: run both parts of `pipeline/light/bake_evening.py` with nothing else on the graphics card (next to other jobs it stood still), then `python pipeline/light/evening_pack.py part=light,ground`; the shaders and `ambient.ts` need no change.
 
+**Two higher suns.** `python3 pipeline/sun/high.py` (numpy, Pillow, node, g++, no Blender, about two minutes) adds the suns `high` and `open` to the finished files; run it again after `atlas.py`. It lays the area of all leaves into a grid of half a metre and sends rays through it. `python3 pipeline/sun/high.py check` does the same for the first sun of the film and compares it with Cycles: correlation about .86 on every layer. They have only the wide volume, so the shadows on the road are softer than those of the film.
+
 ## Proof page
 
 `/test/sun.html?film=528` or `?s=1400&up=1.3&yaw=20`, with `view=clay | vis | shaft | where | film`, `strip=10` (pictures of a drive), `still=32` (restlessness of a camera that stands still), `bench=40` (milliseconds). All options: head of `test/sun.ts`. The page has no mirror pass, puddles are black there.

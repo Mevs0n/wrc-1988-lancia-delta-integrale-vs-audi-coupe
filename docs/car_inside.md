@@ -54,3 +54,24 @@ The light pictures were made before `quiet`, `spots` and the helmet mix came int
 - Plate of the steering wheel 1.5 stops too dark (bare metal, see panes).
 - Not in the pictures either: specular level of suit and gloves (.22-.35), roughness of the clear coats, index 1.72 of the helmet's coat.
 - Small dark shards in the deep fold on the right shoulder; the film has a thin dark line there.
+
+## Views from the car
+
+`src/game/cameras.ts`: key C goes through five views (`VIEWS` in `game.ts`): back seats with both of the crew, cabin (between the seats, straight ahead), the driver's eyes, chase, far chase. The bonnet is left for tests (`cam=bonnet`). `src/render/crew.ts` lets the upper bodies of both give way to the forces and moves the co-driver's head; the cameras know nothing of it. The co-driver is the driver in a mirror (`mate.py`), his book holds the notes of the road that he reads aloud (`src/game/notebook.ts`, signs in the uniform of the cabin, drawn by `notes_page` in car.wgsl; the line that counts is marked, at night `MAP_LAMP` shines on it). From the middle of the car the mirror shows a drawn helmet (`head_in_mirror`), from the driver's eyes the rear window. Seen through the driver's eyes the helmet and its straps are not drawn (`OWN_HEAD` in `src/render/cabin.ts`). The world behind the cabin is hidden by a few flat areas (`HULL`, same file) that lie behind something opaque for every eye in the car; the old hull in `cabin.pack` fitted one camera only and is not used any more.
+
+## A cabin of 1988: `pipeline/cars80/inside.py`
+
+All cars of the eighties have one of three cabins (`insideOf`, `src/render/car.ts`): Delta, Audi Coupé, and `field` for the rest, in `public/assets/car/<folder>`: `cabin.pack`, the pictures `cabin_*` and `pano.pack`. Driver, seats, belts and steering wheel stay those of the other cars; the instruments sit on the dashboard (node `dials` of the wheel is left out, `Dials` draws seven).
+
+- `inside_shape.py`: the shape in numbers. `STYLES` = what differs between the three. Windows come from the glass of the rain, so frames and wet panes fit. `DIALS` = where each instrument lies on the panel and in the canvas.
+- `inside_paint.py`: colour, roughness, bumps, dust and lettering, laid on by position.
+- `inside.py`: leaves out what no eye in the car can see, makes the atlas, bakes (direct light in full size, bounced light in half), paints, and samples the picture for reflections. `light=0` only paints again. `ambient=10` lays even light (in hundredths, times the shade of the corners) on top of the lamps, because a real cabin has no black footwell by day.
+- `SetU.inside` (car.ts) is 1 for everything but the body: such parts reflect the cabin instead of the sky and get no drops. The mirror under the roof (`rear_view` in car.wgsl) shows the rear window with the world behind the car from its live cube, whoever looks into it.
+- `mate.py` gives triangles that were hidden on the driver, and so are black, one texel of a good neighbour.
+- Side and rear panes let 70 % through (`PANE`), as real glass does, not the 20 % of the film.
+
+With a source: Abarth gauges for revs, boost, oil, water, fuel and volts, Halda trip meter, roof vents, foot plates, grey and black inside (works Integrale 16V of 1989, collectingcars.com); number plate on the co-driver's door card (classicdriver.com); cage of 40 mm tube (tech-racingcars.wikidot.com). Guesses: arrangement and labels of the switches, fuses, stopwatches, digits on the trip meter, door trims, and the whole layout of the Coupé (digital trip meter, time card) and of `field` (aluminium plate, dashboard covered with felt, single trip meter).
+
+The co-driver (`mate.pack`, made by `mate_lod.mjs` and `mate.py`) is drawn in the cabin too.
+
+**Thin shape for weak computers** (`pipeline/cars80/light.ts` -> `public/assets/car/period/light.pack`): the same points with fewer triangles for driver, wheel, co-driver and the three cabins, 305,000 -> 138,000 in all. `R.car.options.thin` switches it while driving (`Scene.detail()`), `?thin=1` shows it. Run `light.ts` again whenever one of these packs changes; a set whose number of points no longer fits keeps its full shape. `node test/thin.test.ts` compares both shapes of the dashboards from the seats.

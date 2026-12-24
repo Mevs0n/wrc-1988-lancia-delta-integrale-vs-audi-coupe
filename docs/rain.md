@@ -22,6 +22,7 @@ Water on the windscreen that moves by itself, the wiper that clears it, drops on
 ## Every frame
 
 1. `rain.update(encoder, input)`: wiper, up to eight steps of the simulation (at most 9 ms each, so 30 and 144 pictures per second look the same), drops into the texture, blurred levels.
+   Without rain, splash or a moving wiper nothing is simulated or drawn: dry glass gets an empty texture once, after a splash the drops go on running for 12 s (`REST`) and then stay as they are. Rain or a splash wakes everything up.
 2. `rain.view(view)`: camera and light in car space.
 3. `rain.prepare(encoder, picture, w, h, world)`: `picture` = everything behind the glass (world, bonnet, wiper), `world` = the same size, its alpha tells where the world was drawn. Makes blurred levels, then the light in the drops.
 4. `glass_shade()` in the pass that draws the pane, with `rain.bind(picture, cube)` as group 2; then `rain.sides(pass, formats)`.

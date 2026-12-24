@@ -11,7 +11,7 @@ export class Loader {
   /** The list of files is written by tools/manifest.mjs. Without it everything works, only the progress is rough. */
   async init() {
     try { const m = await (await fetch(this.base + 'manifest.json', { cache: 'no-cache' })).json() as { files: FileInfo[] }; for (const f of m.files) { this.sizes.set(f.path, f.bytes); if (f.hash) this.hashes.set(f.path, f.hash); } } catch { /* development without a list */ }
-    try { if (this.hashes.size && 'caches' in self) this.cache = await caches.open('trollvei-84'); } catch { this.cache = null; }
+    try { if (this.hashes.size && 'caches' in self) this.cache = await caches.open('rally1988'); } catch { this.cache = null; }
   }
   get total() { let t = 0; for (const v of this.sizes.values()) t += v; return t; }
 

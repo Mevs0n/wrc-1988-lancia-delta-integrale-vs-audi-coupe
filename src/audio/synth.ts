@@ -6,7 +6,7 @@
  * Inside: every source goes from its place through sheet metal and cabin to the microphone beside the driver; then the recorder in the car, which leans on its limiter. Outside: space.ts. A change of view takes 80 ms.
  * Pictures come in irregular steps, sound must not: the rows are played back about one picture late on a clock of their own, with straight lines between them. */
 import { Biquad, BLOCK, clamp, Compressor, db, design, FRAME, Limiter, Matrix, Sampler, SR, sst, tanh } from './dsp.ts';
-import { Engine, type Drive } from './engine.ts';
+import { Engine, type Drive, type Kind } from './engine.ts';
 import { BUS, Road } from './road.ts';
 import { Space, SRC } from './space.ts';
 import { Kit, type SoundData } from './kit.ts';
@@ -44,8 +44,8 @@ export class Synth {
   private rows = Array.from({ length: ROWS }, () => ({ t: -1e9, x: new Float64Array(C.size) })); private clock = 0; private age = 1e9; private gap = 1 / 60; private x = new Float64Array(C.size); private p0 = new Float64Array(5); private p1 = new Float64Array(5); private queue = new Float64Array(4 * 64); private queued = 0; private drive: Drive = { rpm: 900, throttle: 0, boost: 0, gear: 0, clutch: 1, limiter: false, spark: 1, speed: 0, air: 0, jolt: 0 };
   /** called with the sum in the cabin before the recorder (tests) */ meter: ((name: string, l: Float32Array, r: Float32Array) => void) | null = null;
 
-  constructor(d: SoundData, warm = true) {
-    const kit = this.kit = new Kit(d), s = this.sampler = new Sampler(kit.sounds(), Array.from({ length: BUS.count }, F), 512); this.bus = s.bus; this.G = kit.g; this.engine = new Engine(kit, s, BUS.clatter, BUS.bang); this.road = new Road(kit, s); this.space = new Space(kit);
+  constructor(d: SoundData, warm = true, kind?: Kind) {
+    const kit = this.kit = new Kit(d), s = this.sampler = new Sampler(kit.sounds(), Array.from({ length: BUS.count }, F), 512); this.bus = s.bus; this.G = kit.g; this.engine = new Engine(kit, s, BUS.clatter, BUS.bang, kind); this.road = new Road(kit, s); this.space = new Space(kit);
     const P = this.pipe = new Matrix(FRAME, 4, 3, 1e-3), R = this.room = new Matrix(FRAME, 10, 2, 1e-3); P.route(0, 0, kit.ir('ir_tinPre')[0]); const a = kit.ir('ir_in_tail'), b = kit.ir('ir_in_pipe'), c = kit.ir('ir_in_tin'), e = kit.ir('ir_in_bay'); for (const o of [0, 1]) { P.route(0, 1 + o, a[o]); P.route(1, 1 + o, b[o]); P.route(2, 1 + o, c[o]); P.route(3, 1 + o, e[o]); }
     ['engine', 'box', 'floor', 'fl', 'fr', 'rl', 'rr', 'roof', 'glass', 'belt'].forEach((k, i) => { const h = kit.ir('ir_at_' + k); R.route(i, 0, h[0]); R.route(i, 1, h[1]); }); this.tail = new Matrix(FRAME, 1, 1, 1e-3); this.tail.route(0, 0, kit.ir('ir_tail')[0]);
     this.boxEq = [design.peq(850, .8, 2.5), design.peq(850, .8, 2.5), design.shelf(2600, 1), design.shelf(2600, 1), design.hp2(36), design.hp2(36)].map(q => new Biquad(q)); if (warm) this.warm();

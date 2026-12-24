@@ -20,7 +20,8 @@ fn seen(uv: vec2f) -> vec3f { let size = vec2f(textureDimensions(depth)); let t 
   let h = dot(at, w.axle); let e1 = at - w.axle * h; let e2 = cross(w.axle, e1); let span = min(abs(w.turn), 1.6); let j = noise4(i.pos.xy, F.frame).x - .5; var sum = vec4f(0);
   for (var k = 0; k < STEPS; k++) {
     let f = ((f32(k) + .5 + j) / f32(STEPS) - .5) * span; let l = w.axle * h + e1 * cos(f) + e2 * sin(f); let c = V.viewProjStill * vec4f(wheel_out(w.hub + l), 1); if (c.w <= .02) { continue; }
-    let uv = vec2f(c.x, -c.y) / c.w * .5 + .5; if (any(uv <= vec2f(0)) || any(uv >= vec2f(1))) { continue; }
+    let uv = vec2f(c.x, -c.y) / c.w * .5 + .5 + (fract(f32(k) * vec2f(.7548777, .5698403)) - .5) * 2.2 / vec2f(textureDimensions(picture));          // spread over the pixel too, or the edges of the spokes stay jagged
+    if (any(uv <= vec2f(0)) || any(uv >= vec2f(1))) { continue; }
     // a place counts when the wheel is not hidden there
     let s = seen(uv) - w.hub; if (spokes) { if (length(s - eye) < length(l - eye) - .09) { continue; } } else { let b = dot(s, w.axle); if (dot(s - l, s - l) > .055 * .055 || abs(b) > HALF || length(s - w.axle * b) > TYRE + .004) { continue; } }
     sum += vec4f(textureSampleLevel(picture, linearClamp, uv, 0).rgb, 1);

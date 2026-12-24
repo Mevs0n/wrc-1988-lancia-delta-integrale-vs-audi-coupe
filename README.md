@@ -1,45 +1,43 @@
-# RallyBench: Trollvei 84
+# WRC 1988 - Lancia Delta Integrale vs. Audi Coupe
 
-**One rally stage, 1.5 km of wet forest road, in your browser. Nothing to install: open it and drive.**
+**The rally season of 1988 in your browser: thirteen rallies, the cars and crews of the year. Nothing to install.**
 
-![From the seat beside the driver: helmet, hands on the wheel, the wiper on its way, puddles on a road through an autumn forest](docs/pictures/cockpit.jpg)
+![Lancia Delta Integrale with start number 2 on a gravel road in an autumn wood](docs/pictures/delta.jpg)
 
-**Play: <https://rallybenchbymatthewabides.xyz>** · [The film it comes from](https://github.com/matthewthedude/rallybench-film) · [How it works](#how-it-works) · Made by [Matthew Abides](https://x.com/matthewabides)
+**Play: <https://madebymadej.cz/hry/wrc-1988/>** · [Article about the game (Czech)](https://madebymadej.cz/clanky/wrc-1988-lancia-delta-integrale-vs-audi-coupe/) · [Credits and licences](CREDITS.md)
+
+Directed by [Michal Madej](https://x.com/MichalMadej), made with Claude.
+
+**It began with the work of somebody else:** [RallyBench: Trollvei 84](https://github.com/matthewthedude/rallybench) by [Matthew Abides](https://x.com/matthewabides), one rally stage in the browser, published with open licences. Renderer, physics and sound come from there; the first two commits of this repository are that project. Matthew Abides has no part in this version and has not approved it.
+
+A free fan work. No connection to the World Rally Championship, its organisers, the car makers or the sponsors; all names and marks belong to their owners.
+
+| | |
+| --- | --- |
+| ![Finland](docs/pictures/finland.jpg) | ![Kenya](docs/pictures/kenya.jpg) |
+| ![Sweden](docs/pictures/sweden.jpg) | ![Tuscany](docs/pictures/tuscany.jpg) |
+
+*Pictures of the running game.*
 
 ## Run it yourself
 
 ```sh
-git clone https://github.com/matthewthedude/rallybench && cd rallybench
 npm install
 npm run dev        # http://localhost:5199
 npm run build      # -> dist/, plain files for any web server, also in a sub-folder
 ```
 
-Node 22.18 or newer. The finished data lie in `public/assets`, so neither Blender nor the film is needed. There is no server part except the [board of times](docs/scores.md) (`functions/`), and without it the game runs just the same. `npm run dev` brings one along that lives on your computer only. How to put it online: [docs/hosting.md](docs/hosting.md).
+Node 22.18 or newer. The finished data lie in `public/assets`, so neither Blender nor the film is needed. There is no server part. How to put it online: [docs/hosting.md](docs/hosting.md).
 
-Two addresses to play with: [`/?film=150`](http://localhost:5199/?film=150) shows frame 150 of the film as the game draws it, [`/?auto=1`](http://localhost:5199/?auto=1) lets the computer drive. More in [docs/app.md](docs/app.md).
+[`/?auto=1`](http://localhost:5199/?auto=1) lets the computer drive. More in [docs/app.md](docs/app.md).
 
 ## How it was made
 
-Everything here was made by Claude Opus, Anthropic's AI model, working in Claude Code and directed by [Matthew Abides](https://x.com/matthewabides): the film, the renderer, the physics, the sound, the letters of the menu. There is no game engine behind it.
-
-It began as a film: 45 seconds, modelled in Blender by scripts and rendered with Cycles, about five seconds for one picture on a desktop with a fast graphics card. This is the same car, the same driver, the same 494,000 plants and the same rain, only that every picture now has 16 milliseconds and that you hold the wheel. Scripts and scenes of the film: [rallybench-film](https://github.com/matthewthedude/rallybench-film).
+The cars, roads, season, spectators and the interface were made by Claude, directed by Michal Madej. Renderer, physics and sound come from RallyBench (see above). There is no game engine behind it.
 
 ## Licence
 
 Code: [MIT](LICENSE). Models, textures, sound data and pictures: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Scans of bark, stone and forest floor and the sky come from [Poly Haven](https://polyhaven.com) and are free for everybody (CC0): thank you! Everything that comes from others is listed in [CREDITS.md](CREDITS.md).
-VARG, KESTREL, NORDLYS and all other brands on the car, the names on its windows and the road itself are invented.
-
-## What to expect
-
-| | |
-| --- | --- |
-| ![Behind the car, spray from the wheels, the forest rushes past](docs/pictures/chase.jpg) | ![The car on the wet road: white, blue and red, number 84](docs/pictures/car.jpg) |
-| ![The last part of the stage: driving into the low sun through mist](docs/pictures/evening.jpg) | ![The same place from the seat, the sun in the drops on the windscreen](docs/pictures/sun.jpg) |
-
-*Pictures of the running game, nothing is retouched.*
-
-One stage, one car, one weather. No rivals on the road, but a board with the best times of the world, and you can watch your run again from outside. The first visit loads about 220 MB; after that the browser has everything. Before the first start the entry form asks for a name and to follow the author on X: a plain link, nothing is checked, and *Already following* goes on at once.
 
 ## What you need
 
@@ -49,7 +47,7 @@ One stage, one car, one weather. No rivals on the road, but a board with the bes
 | **Chrome, Edge** 113 or newer | Windows, macOS, ChromeOS. Linux from 144 (Intel) and 147 (NVIDIA, Wayland) |
 | **Safari** 26 | macOS 26 |
 | **Firefox** 141 (Windows), 147 (Mac with Apple chip) | |
-| **Graphics** | The game measures the machine and chooses the size of the picture; *Settings* shows what it took. Made on an Apple M4 Pro and a desktop with a fast graphics card, hardly tried on weaker ones: tell us |
+| **Graphics** | The game starts with everything it has (*Ultra*) and never changes that by itself; when the picture stutters, go down in *Settings*, *Graphics*. Made on an Apple M4 Pro and a desktop with a fast graphics card, hardly tried on weaker ones |
 
 A laptop with two graphics units may give the browser the slow one. If the picture stutters on Windows: *Settings → System → Display → Graphics*, add the browser, choose *High performance*.
 
@@ -85,7 +83,7 @@ A laptop with two graphics units may give the browser the slow one. If the pictu
 
 **No recording is played.** Five cylinders fire one after the other, gears whine, stones hit the floor: the sound is computed while you drive, on 3 % of one processor core. → [audio](docs/audio.md)
 
-**The letters** of menu and signs were drawn by a program for this game. → [ui](docs/ui.md)
+**The letters** of menu and signs are Archivo and Doto, two free typefaces. → [ui](docs/ui.md)
 
 ## Where is what
 
@@ -96,9 +94,8 @@ A laptop with two graphics units may give the browser the slow one. If the pictu
 | `src/rain`, `src/fx` | windscreen, wiper; spray, mud, smoke |
 | `src/physics`, `src/game` | car, tyres, computer driver; clock, replay, cameras |
 | `src/audio` | the synthesiser |
-| `src/ui` | menu, instruments, time card; `author.ts` = name and links of the author |
+| `src/ui` | menu, instruments, time card; `identity.ts` = name of the game, account and origin |
 | `src/world` | the road as numbers |
-| `functions` | the board of times (Cloudflare Pages) |
 | `pipeline` | turns the film scene into `public/assets` |
 | `test` | one small page per part: `/test/road.html`, `/test/rain.html`, … |
 | `tools` | pictures, measurements, a robot that plays, the check before a release |
@@ -118,5 +115,4 @@ blender -b --factory-startup --python pipeline/light/bake_ground.py -- …      
 
 ## Your data
 
-The game has no cookies, no analytics and loads nothing from other servers. Your settings and your best run stay in your browser. The link to X is only a link: nothing goes there before you click it.
-When you reach the finish, your best run goes to the board of times, which everybody can read. The server keeps the **nickname** you typed, the **time** with splits, penalties, top speed, gearbox and steering help, the **day**, for the best hundred also a **recording of wheel and pedals** (it proves the time), and a **random number** that your browser made up, so that your next run replaces the last one. Your internet address is not stored: a one-way number made of it and a secret counts how much one address sends, and is deleted soon after the hour. Nothing says who you are, so better do not take your real name. Menu, *Driver*, "Remove my times from the world table" deletes all of it.
+The game has no cookies, no analytics and loads nothing from other servers. Your settings, your name and your season stay in your browser. The link to X is only a link: nothing goes there before you click it.

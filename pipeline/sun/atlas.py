@@ -13,7 +13,7 @@ from PIL import Image
 from frame import *
 from pack import write_pack
 Image.MAX_IMAGE_PIXELS = None
-BUILD = os.path.join(os.environ["BUILD_DIR"], "sun")
+BUILD = os.path.join(os.environ.get("BUILD_DIR", ""), "sun")
 LOOK = 1.2                                                                                                # solid things look so many metres ahead, because their own shadow is in the volume too
 BLUR, COARSE = 16.0, 8.0                                                                                  # width of the blur and texel of the volume that the haze compares with
 

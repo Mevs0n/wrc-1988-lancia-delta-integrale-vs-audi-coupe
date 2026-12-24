@@ -95,7 +95,7 @@ export class Person {
     // ---- frights: a big slide, off the road, a hit. Beginners do something silly for a moment, others only get slower
     const bad = V > 5 && (Math.abs(slide) > .42 || Math.abs(d) > 3.1); if (bad) { if (this.calm <= 0) { this.frights++; if (this.rnd() < L.panic) { this.fright = .3 + .6 * this.rnd(); this.frightKind = this.rnd(); } } this.calm = 1.5; } else this.calm -= dt; this.fright -= dt;
 
-    // ---- the game itself has put the car back on the road: noticed after the reaction time, then everything starts anew. (Without this they press R once more a second later.)
+    // ---- the car stands on the road again after R: noticed after the reaction time, then everything starts anew
     if (G.hud.penalties > this.fines && Math.abs(c.speed) < 1) this.put = now; this.fines = G.hud.penalties; if (this.put && now - this.put > me.delay) { this.put = 0; this.backT = 0; this.brake = false; this.anew(now); return; }
     // ---- stands somewhere it should not stand: backwards, then R
     const v = o[9]; if (Math.abs(v) < 1.1 && now - this.gps > 2.5) this.stand += dt; else if (Math.abs(v) > 3) { if (this.backT <= 0) this.stand = Math.max(0, this.stand - 2 * dt); if (v > 7) { this.stand = 0; this.tries = 0; } }

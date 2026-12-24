@@ -80,7 +80,7 @@ fn props_lit(i: PropsIn, s: Surface) -> vec4f { return vec4f(shade(s, i.rel, amb
 
 /** Mirror and cube: no bumps, no gloss. */
 fn props_plain(i: PropsIn, c: vec3f, n: vec3f, ao: f32) -> vec4f {
-  var o = c * ambient_eval(ambient_fetch(i.place.xy, i.place.z), n) * ao; if (F.sun > 0) { let NoL = dot(n, F.sunDir); if (NoL > 0) { o += F.sunColor * F.sun * sun_visible_vertex(i.rel) * NoL * c / PI; } } return vec4f(o, 1);
+  var o = c * ambient_eval(ambient_fetch(i.place.xy, i.place.z), n) * ao; if (F.sun > 0) { let NoL = dot(n, F.sunDir); if (NoL > 0) { o += F.sunColor * F.sun * sun_visible_vertex(i.rel) * NoL * c / PI; } } return vec4f(o + dark_lamps(i.rel, n, 0, c * ao), 1);
 }
 @fragment fn props_far(i: PropsIn) -> @location(0) vec4f { let c = textureSampleBias(propsBase, propsSampler, i.uv, 1).rgb; let ao = textureSampleBias(propsOrm, propsSampler, i.uv, 1).r * i.k.y; return props_plain(i, c, normalize(i.n), ao); }
 @fragment fn props_tape_far(i: PropsIn) -> @location(0) vec4f { let s = props_ribbon(i); if (i.k.z > .001 && i.k.z < .999) { discard; } return props_plain(i, s.albedo, s.normal, 1); }

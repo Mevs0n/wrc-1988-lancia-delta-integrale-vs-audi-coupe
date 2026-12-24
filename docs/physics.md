@@ -49,7 +49,7 @@ The **steering help** (0 … 1) catches a tail that comes round too far, calms t
 
 ## A run as text
 
-`game.hud.result.record` holds everything the person did, with the step of the physics (1/480 s) in which it happened: 1 – 3 kB with keys, 13 kB with a gamepad. `checkRun(track, record)` drives it again in .2 s and finds time, splits and penalties by itself, equal to the last digit on every computer and browser (tried between Node on ARM and Chrome on x86). So a list of best times has to believe nobody. Every record begins with a fingerprint of the car and the stage (`fingerprint(track)`): when anything there changes, older records answer `other physics` instead of a wrong time. After `checkRun`, `game.tape` has the car 60 times a second, for example for the ghost of somebody else.
+`game.hud.result.record` holds everything the person did, with the step of the physics (1/480 s) in which it happened: 1 – 3 kB with keys, 13 kB with a gamepad. `checkRun(track, record)` drives it again in .2 s and finds time, splits and penalties by itself, equal to the last digit on every computer and browser (tried between Node on ARM and Chrome on x86). Every record begins with a fingerprint of the car and the stage (`fingerprint(track)`): when anything there changes, older records answer `other physics` instead of a wrong time. After `checkRun`, `game.tape` has the car 60 times a second, for example for the ghost of somebody else.
 
 ## What the wheels and the events tell
 
@@ -74,8 +74,8 @@ The **steering help** (0 … 1) catches a tail that comes round too far, calms t
 
 * The car stands at s = 10, the clock stops at s = 1500, splits at 401, 802, 1203. Behind the finish the computer takes over and brakes; the car stands by s = 1714, before the wood gets dense.
 * `hud.time` never contains penalties, `result.time` does. A reset costs 5 s. Leaving the road costs nothing, unless more than 8 m were won by it (5 s).
-* The car is put back by itself: after 1.6 s on its roof; when it does not get 2.5 m away in 3.5 s although the player tries; when it rocks within 8 m for 6.5 s; after 15 s beside the road; more than 25 m away at once. It always returns 4 m before the place where it left the road.
-* The best run is kept in `localStorage` (`trollvei84.best`, 40 kB) with place and attitude 15 times a second. `game.ghost` is its car now or null, `game.ghostShow` 0…1 says how clearly it may be seen (0 while it is as near as the own car). Nothing draws it yet: it would cost a second car in every picture.
+* The game never puts the player's car back, only the key R does (`reset()`). `hud.stranded` reminds of the key: after 1.6 s on its roof; when it does not get 2.5 m away in 3.5 s although the player tries; when it rocks within 8 m for 6.5 s; after 15 s beside the road. 24 m from the centre line the known ground ends and the car runs out of speed (`fence()`). A car that the computer drives (`demo()`, `auto`) is still put back by itself. It always returns 4 m before the place where it left the road.
+* The best run is kept in `localStorage` (`rz88.best`, 40 kB) with place and attitude 15 times a second. `game.ghost` is its car now or null, `game.ghostShow` 0…1 says how clearly it may be seen (0 while it is as near as the own car). Nothing draws it yet: it would cost a second car in every picture.
 
 ## Decisions worth knowing
 

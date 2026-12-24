@@ -8,6 +8,8 @@ export interface FilmLook {
   auto: number; close: number; tau: number;
   /** 1 = the film as it is; a harder print, richer colours */
   contrast: number; sat: number;
+  /** tone of the print (0 … 1) that becomes black on the screen; 0 = the film, whose black is a dark grey */
+  black: number;
   /** white balance: + warmer, + greener */
   temp: number; tint: number;
   /** opens large dark areas: stops per stop below `openFrom`, at most about `openMax`; `window` = 1 leaves the windows of the cockpit alone; `clarity` = local contrast */
@@ -23,7 +25,7 @@ export interface FilmLook {
 }
 
 const FILM: FilmLook = {
-  ev: 0, key: -4.5, auto: .3, close: 2.2, tau: .7, contrast: 1, sat: 1, temp: 0, tint: 0, open: .18, openFrom: -1.8, openMax: 1.8, window: 0, clarity: .1,
+  ev: 0, key: -4.5, auto: .3, close: 2.2, tau: .7, contrast: 1, sat: 1, black: 0, temp: 0, tint: 0, open: .18, openFrom: -1.8, openMax: 1.8, window: 0, clarity: .1,
   bloom: .022, veil: .003, halo: .02, flare: .5, flareFrom: 5, ghost: .5, ca: .6, vignette: .32, corner: .55, sharpen: .4, grain: .04,
 };
 
@@ -33,6 +35,13 @@ export const HERO: Readonly<FilmLook> = { ...FILM, ev: 2.93, contrast: 1.9, sat:
 export const OUTSIDE: Readonly<FilmLook> = { ...FILM, ev: 2.48, key: -5.5, contrast: 1.6, sat: 1.12, temp: .06, tint: 0 };
 /** The last shot: against the low sun, brighter and warmer. */
 export const FINAL: Readonly<FilmLook> = { ...FILM, ev: -.1, key: -1.5, contrast: 1.45, sat: 1.12, temp: .08, tint: .03, flare: 1, bloom: .045 };
+
+/** The game is livelier than the film: richer and a little warmer colours, real black (the cabin has it already, its details would drown), a little brighter, less grain, haze and dark corners. The three looks above stay those of the film.
+ * Limits, measured in the final picture without cabin and bonnet: median saturation 15 to 35 % above the look of the film, darkest 1 % below 5 % brightness (docs/film.md). Contrast and black make colours richer too, so `sat` alone says little. */
+const LIVELY = { vignette: .12, grain: .012, ca: .25 };
+export const HERO_LIVELY: Readonly<FilmLook> = { ...HERO, ...LIVELY, black: .02, ev: 2.95, contrast: 2, sat: 1.62, temp: .13, veil: .002, clarity: .22 };
+export const OUTSIDE_LIVELY: Readonly<FilmLook> = { ...OUTSIDE, ...LIVELY, black: .034, ev: 2.95, contrast: 1.72, open: .25, sat: .69, temp: .05, veil: .001, clarity: .2 };
+export const FINAL_LIVELY: Readonly<FilmLook> = { ...FINAL, ...LIVELY, black: .03, contrast: 1.5, sat: 1.2, veil: .001, clarity: .2 };
 
 const KEYS = Object.keys(FILM) as (keyof FilmLook)[];
 

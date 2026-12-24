@@ -1,15 +1,10 @@
 {
-  "name": "rallybench",
+  "name": "wrc1988",
   "version": "1.0.0",
   "private": true,
-  "description": "One rally stage in your browser, WebGPU without a game engine",
+  "description": "The rally season of 1988 in your browser, WebGPU without a game engine",
   "license": "MIT",
-  "author": "Matthew Abides (https://x.com/matthewabides)",
-  "homepage": "https://github.com/matthewthedude/rallybench",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/matthewthedude/rallybench.git"
-  },
+  "author": "Michal Madej (https://x.com/MichalMadej), based on Trollvei 84 by Matthew Abides",
   "engines": {
     "node": ">=22.18"
   },

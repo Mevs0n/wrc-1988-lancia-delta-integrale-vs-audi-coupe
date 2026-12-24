@@ -82,18 +82,34 @@ export interface Weather {
   sun: number;
   /** direction to the sun: heading and height, rad */
   sunAzimuth: number; sunElevation: number;
+  /** 1 = blue sky */
+  clear: number;
   /** 1 = fog of the film */
   fog: number;
   /** brightness of the sky, 1 = film */
   sky: number;
 }
 
+/** Sky over a stage: that of the film, or another one for the season. */
+export type Sky = 'film' | 'clear' | 'cloudy' | 'rain' | 'fog' | 'dusk' | 'night';
+/** What lies on the road: nothing (the wet tarmac of the film), a dry road, gravel, mud, gravel with many stones, frozen gravel with sheets of ice (ice), the same with old snow (frost), tarmac with old snow and ice (patches), packed snow. */
+export type Cover = 'wet' | 'dry' | 'gravel' | 'mud' | 'stones' | 'ice' | 'frost' | 'patches' | 'thin' | 'snow';
+
+/** How the wood looks: the autumn of the film, green, bare trees (winter), green trees over dry grass. */
+/** time of the year and country, src/world/lands.ts */
+export type Leaves = 'autumn' | 'green' | 'bare' | 'dry' | 'spring' | 'maquis' | 'savanna' | 'tropic' | 'south' | 'pampa';
+
 export type CameraMode = 'cockpit' | 'bonnet' | 'chase' | 'trackside' | 'free';
 export type Phase = 'loading' | 'menu' | 'countdown' | 'drive' | 'pause' | 'finish' | 'replay';
 export type Quality = 'low' | 'medium' | 'high' | 'ultra';
 
+/** The cars: number and outside of each, src/physics/params.ts and public/assets/car. */
+export type CarId = 'delta' | 'hf4wd' | 'coupe' | 'sierra' | 'xr4x4' | 'm3' | 'mazda' | 'celica' | 'supra' | 'golf' | 'kadett' | 'renault' | 'nissan' | 'subaru' | 'quattro' | 'varg';
+
 export interface Settings {
-  quality: Quality;
+  car: CarId;
+  /** how fine the picture is; only the player changes it */
+  tune: Quality;
   /** output pixels per CSS pixel is limited so that the longer side stays below this */
   maxPixels: number;
   /** 0 = off, 1 = shutter of the film */
@@ -106,13 +122,17 @@ export interface Settings {
   steeringHelp: number;
   units: 'km/h' | 'mph';
   hud: boolean;
+  /** pictures a second in the corner: nothing, one line, or the table with the time of every pass */
+  rate: 'off' | 'line' | 'table';
   volume: number;
   engineVolume: number;
   effectsVolume: number;
+  /** the co-driver, 0 = he is silent */
+  voiceVolume: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  quality: 'high', maxPixels: 2560, motionBlur: 1, grain: 1, fov: 66, cameraShake: 1, gearbox: 'auto', steeringHelp: .5, units: 'km/h', hud: true, volume: .8, engineVolume: 1, effectsVolume: 1,
+  car: 'delta', tune: 'ultra', maxPixels: 2560, motionBlur: 1, grain: 1, fov: 66, cameraShake: 1, gearbox: 'auto', steeringHelp: .5, units: 'km/h', hud: true, rate: 'off', volume: .8, engineVolume: 1, effectsVolume: 1, voiceVolume: 1,
 };
 
 /** Times of a run, seconds. */
@@ -135,8 +155,13 @@ export interface HudState {
   splits: { at: number; time: number; delta: number | null }[];
   best: number | null;
   /** next corner for the pace note: metres to it, 1 = hairpin … 6 = flat out, side −1 / +1 */
-  note: { distance: number; grade: number; side: number; text: string } | null;
-  wrongWay: boolean; offRoad: boolean;
+  note: { distance: number; grade: number; side: number; text: string; /** the corner that follows at once; missing = none */ next?: { grade: number; side: number } | null } | null;
+  /** a rally without pace notes: only the arrows that stand at dangerous corners, no map of the road */
+  blind: boolean;
+  /** a stage of the championship: whole seconds, like the clocks of 1988 */
+  whole: boolean;
+  /** seen from the seat, where the dashboard has its own dials */ inside?: boolean;
+  wrongWay: boolean; offRoad: boolean; /** people push the car back to the road; missing = nobody */ pushed?: boolean; /** on its roof, stuck or lost: only the driver can put the car back, with the key R */ stranded?: boolean;
   result: RunResult | null;
   fps: number;
 }

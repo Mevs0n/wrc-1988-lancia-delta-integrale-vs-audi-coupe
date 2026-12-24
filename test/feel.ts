@@ -3,6 +3,7 @@
  *    node test/feel.ts                         100 runs of each level at the normal help
  *    node test/feel.ts n=30 help=0,.5,1        fewer runs, three settings of the steering help
  *    node test/feel.ts level=never list=1      one level, a line for every run
+ *    … car=delta|quattro|varg cover=wet|dry|gravel|snow back=1        a stage of the championship with its car; the people drive as carefully as the ground asks for
  *    … fps=30 jitter=.5 · gearbox=manual · jobs=6 · out=file.json · set=p.tarmac.mu:1.05,h.rate:3 (numbers of params.ts for this test only)
  */
 // @ts-nocheck – runs in Node, and the project does without the types of Node
@@ -10,11 +11,13 @@ import { Worker, isMainThread, parentPort, workerData } from 'node:worker_thread
 import fs from 'node:fs';
 import { loadTrack } from './physics.lib.ts';
 import { change, LEVELS, play, Road } from './feel.people.ts';
+import { useCar } from '../src/physics/params.ts';
+import { gripOf, lay } from '../src/world/laid.ts';
 
 
 if (!isMainThread) {
-  const { o } = workerData; change(o.set); const track = await loadTrack(), road = new Road(track);
-  parentPort!.on('message', (m: any) => { if (!m) process.exit(0); parentPort!.postMessage({ ...play(track, road, LEVELS.find(l => l.name === m.level)!, m.seed, { help: m.help, fps: +(o.fps || 60), jitter: +(o.jitter || 0), gearbox: o.gearbox }), help: m.help }); }); parentPort!.postMessage(null);
+  const { o } = workerData; useCar(o.car ?? 'varg'); change(o.set); const cover = o.cover ?? 'wet', track = lay(await loadTrack(), !!o.back, cover), grip = gripOf(cover), by = (a: number[], k: number) => a.map(x => x * k), road = new Road(track), careful = (L: any) => ({ ...L, dare: by(L.dare, grip), stop: by(L.stop, grip), top: by(L.top, Math.sqrt(grip)) });
+  parentPort!.on('message', (m: any) => { if (!m) process.exit(0); parentPort!.postMessage({ ...play(track, road, careful(LEVELS.find(l => l.name === m.level)!), m.seed, { help: m.help, fps: +(o.fps || 60), jitter: +(o.jitter || 0), gearbox: o.gearbox }), help: m.help }); }); parentPort!.postMessage(null);
 } else {
   const o: any = {}; for (const a of process.argv.slice(2)) { const i = a.indexOf('='); o[a.slice(0, i)] = a.slice(i + 1); } const n = +(o.n || 100), helps = (o.help || '.5').split(',').map(Number), names = o.level ? o.level.split(',') : LEVELS.map(l => l.name), jobs = +(o.jobs || 5), first = +(o.seed || 1), todo: any[] = [], rows: any[] = [], t0 = Date.now();
   for (const help of helps) for (const level of names) for (let i = 0; i < n; i++) todo.push({ level, help, seed: first + i });

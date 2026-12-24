@@ -54,6 +54,10 @@ Two pictures with different numbers in one command buffer both get the numbers o
 
 `HERO` and `FINAL` are the presets of the film as the final cut used them. `OUTSIDE` serves many cameras, so it is a choice: exposure of the shot from the air, contrast, saturation and tint of the shots beside the road (tint 0), a warmth of .06 between both.
 
+The game itself draws with `HERO_LIVELY`, `OUTSIDE_LIVELY` and `FINAL_LIVELY`: richer and a little warmer colours, less grain, haze and dark corners. `black` (.034 outside, where shadows keep some light as in a photograph: darkest 1 % of the picture at 5 to 13 of 255, .02 in the car, .03 against the low sun) is the tone of the print that becomes black: the film stops at about 23 of 255 there, which looks faded on a screen. The fog of the stage (`src/game/stage.ts`) has about .6 of the density of the film.
+
+Limits: the median saturation ((max - min) / max of the finished pixels) is 15 to 35 % above the look of the film, the darkest 1 % of the picture stays below 5 % brightness, at most 1 % of the area burns out in one colour. Compare both looks on the same raw picture and leave out what is not the world: in the cockpit only the pixels in `window` of `film.pack` above the bonnet count (cabin and bonnet are grey and hide the change). Outside the saturation was lowered again in December 2026 (`sat` .69), because grass and leaves have photographed colours now and looked too green. Measured before that on the six shots `?film=30,150,270,420,495,528`: +18 to +33 %. To get the film back, import the three looks without `_LIVELY` in `src/app/frame.ts`.
+
 ## Make the data again, compare
 
 ```sh
@@ -76,6 +80,6 @@ Against a shutter of 32 steps (film frames 200, 275, 285): cabin 1.7 to 2.1 of 2
 
 ## Open: anti-aliasing of the world
 
-`wgsl/taa.wgsl` is the first version. In motion the outline of the car seen from outside breaks into steps and single dots, worst at a picture scale below 1, and thin dark lines such as the window frame turn into dotted ones at full scale too.
+`wgsl/taa.wgsl` is the first version. Thin lines on the car seen from outside (gaps, frames, stripes) used to break into dots, because the memory was cut to the nine pixels of the present picture; on the car it now counts for more where there is contrast. Measured on one drive, all versions on the same pictures, against 24 added pictures of the frozen moment: pixels that jump by more than 20 of 255 from one picture to the next 190 → 124, mean error on the car 4.0 → 4.4 of 255 (a little softer). A stronger memory everywhere jumps less still, but blurs lettering. The aerial, thinner than half a pixel, still breaks up at small sizes, and the outline is still coarse at a picture scale below 1.
 
 A successor exists as a working copy and is not part of this repository. It keeps world and car as two layers with a memory of their own, so the outline is a coverage that settles over time. At half scale it shows about twice the detail in the scenery and a mostly smooth outline. Still wrong there: dark specks along the edge of the coverage, lettering on the car too soft, larger errors than the old one in fast scenery from the seat (11.5 against 9.1 of 255 at full scale).
